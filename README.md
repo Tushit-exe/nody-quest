@@ -28,7 +28,7 @@ Also: a glossary, a data inspector (see what went into and out of every node), s
 git clone https://github.com/Tushit-exe/node-quest.git
 cd node-quest
 open index.html        # or just double-click it
-npm test               # 52 tests, Node 18+
+npm test               # 56 tests, Node 18+
 ```
 
 It is built for laptops and desktops (you drag nodes on a canvas), so it shows a notice on small screens.
@@ -52,12 +52,12 @@ It runs on Google Gemini through a tiny server function (`api/ask.js`), so your 
 ### Go live at nodyquest.tushitaudi.com (Vercel, free)
 
 1. **Put the code on GitHub** (if it isn't already): create a repository and push this folder.
-2. **Make a Gemini key** at <https://aistudio.google.com/apikey>. In Google AI Studio, set a monthly spending cap so a busy day can't surprise you.
+2. **Make a free Gemini key** at <https://aistudio.google.com/apikey>. No billing needed. (A Google AI Pro subscription doesn't change API limits; the API has its own free tier.)
 3. **Create a free Vercel account** at <https://vercel.com> and sign in with GitHub.
 4. **Import the project**: *Add New → Project*, pick the repository, leave every build setting empty (it's a plain static site) and press *Deploy*.
 5. **Add the key**: *Project → Settings → Environment Variables* and add
    - `GEMINI_API_KEY` = your key
-   - (optional) `GEMINI_MODEL` if you want a different model than `gemini-3.8-flash`
+   - (optional) `GEMINI_MODEL` if you want a different model than `gemini-3.5-flash-lite`
 
    Then go to *Deployments* and press *Redeploy* so the key is picked up.
 6. **Add the subdomain**: *Project → Settings → Domains*, type `nodyquest.tushitaudi.com` and press *Add*. Vercel shows a **CNAME** record.
@@ -71,6 +71,16 @@ It runs on Google Gemini through a tiny server function (`api/ask.js`), so your 
 Your main site on tushitaudi.com is not affected; only the `nodyquest` subdomain points to Vercel.
 
 If you ever serve the game from another address, add it to `ALLOWED_ORIGINS` (comma-separated) in Vercel, because Master refuses questions coming from other websites. Each visitor can ask about 20 questions per 10 minutes.
+
+### Staying free
+
+Master is set up to run on Gemini's **free tier**, with no billing:
+
+- He uses `gemini-3.5-flash-lite`, the model with the most free requests per day (around 500; Flash only gets 20). Other Flash models are backups.
+- If someone asks the same first question on the same step, the answer comes from memory and uses no quota.
+- If the day's free quota runs out, Master says he's resting until tomorrow and the chat answers from the game's own guidebook (glossary, node cards, your current step). Quotas reset daily at midnight Pacific time.
+
+Free-tier requests may be used by Google to improve its products, so the chat panel only sends the lesson and the workflow on the canvas, never anything personal.
 
 ## Workshop honesty
 
