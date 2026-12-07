@@ -12,8 +12,12 @@
     '=': (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase(),
     '!=': (a, b) => String(a).trim().toLowerCase() !== String(b).trim().toLowerCase(),
     contains: (a, b) => String(a).toLowerCase().includes(String(b).toLowerCase()),
+    'is empty': (a) => a === undefined || a === null || String(a).trim() === '',
+    'is not empty': (a) => !(a === undefined || a === null || String(a).trim() === ''),
   };
   const NUMERIC = new Set(['>', '>=', '<', '<=']);
+  const NO_VALUE = new Set(['is empty', 'is not empty']);
+  NQ.NO_VALUE_OPS = NO_VALUE;
   NQ.OPERATORS = Object.keys(OPS);
 
   const edgeKey = (e) => `${e.from}:${e.port}>${e.to}`;
@@ -44,7 +48,7 @@
         return { out: items };
       case 'if': {
         if (!p.field) return fail('The IF node needs a field to check. Pick one from the dropdown.');
-        if (String(p.value ?? '').trim() === '') return fail('The IF node needs a value to compare with.');
+        if (!NO_VALUE.has(p.op) && String(p.value ?? '').trim() === '') return fail('The IF node needs a value to compare with.');
         if (NUMERIC.has(p.op) && Number.isNaN(Number(p.value))) {
           return fail(`"${p.value}" is not a number, so the IF node can't use ${p.op}. Type a number, like 1000.`);
         }
@@ -62,6 +66,30 @@
           result.slack.push({ node: node.id, id: it.id, text: p.message && p.message.trim() ? fill(p.message, it) : describe(it) });
         }
         return {};
+      case 'http': {
+        const method = String(p.method || '').toUpperCase();
+        if (!method) return fail('Pick a method in the HTTP Request node: GET to fetch data, POST to send it.');
+        if (!String(p.url || '').trim()) return fail(`The HTTP Request node needs a URL (the address of the app), like ${NQ.MOCK_API ? NQ.MOCK_API.base : 'https://…'}/orders`);
+        const out = [];
+        for (const it of items) {
+          const url = fill(p.url, it).trim();
+          const res = NQ.mockApi(method, url, String(p.key || '').trim(), it);
+          result.http.push({ node: node.id, method, url, status: res.status, statusText: res.statusText, count: res.items.length });
+          if (!(res.status >= 200 && res.status < 300)) {
+            return fail(`${res.status ? res.status + ' ' : ''}${res.statusText}: ${res.message}`);
+          }
+          for (const r of res.items) out.push({ ...r });
+        }
+        return { out };
+      }
+      case 'whatsapp': {
+        if (!String(p.to || '').trim()) return fail('The WhatsApp node needs a phone number to send to. Use an expression like {{phone}} so each person gets their own message.');
+        if (!String(p.message || '').trim()) return fail('The WhatsApp node needs a message to send.');
+        for (const it of items) {
+          result.whatsapp.push({ node: node.id, id: it.id, to: fill(p.to, it).trim(), text: fill(p.message, it).trim() });
+        }
+        return {};
+      }
       case 'sheets':
         for (const it of items) {
           const row = { ...it };
@@ -75,7 +103,7 @@
   }
 
   NQ.run = function run(workflow, inputItems) {
-    const result = { slack: [], sheets: [], edgeCounts: {}, nodeStats: {}, nodeIO: {}, nodeErrors: {}, errors: [], warnings: [] };
+    const result = { slack: [], sheets: [], whatsapp: [], http: [], edgeCounts: {}, nodeStats: {}, nodeIO: {}, nodeErrors: {}, errors: [], warnings: [] };
     const nodes = new Map(workflow.nodes.map((n) => [n.id, n]));
     const trigger = workflow.nodes.find((n) => n.type === 'trigger');
     if (!trigger) { result.errors.push('Your workflow has no trigger.'); return result; }
@@ -163,6 +191,27 @@
         }
       }
     }
+    if (ex.whatsapp) {
+      // each rule: these people must get a WhatsApp reply, to their own number, containing these words
+      const to = (id) => {
+        const it = level.trigger.items.find((i) => i.id === id);
+        return it && (it.from || it.phone);
+      };
+      const got = result.whatsapp.map((m) => m.id);
+      const want = ex.whatsapp.flatMap((r) => r.ids);
+      ids('WhatsApp', got, want);
+      for (const rule of ex.whatsapp) {
+        for (const id of rule.ids) {
+          const msg = result.whatsapp.find((m) => m.id === id);
+          if (!msg) continue;
+          if (to(id) && msg.to !== to(id)) notes.push(`The WhatsApp reply to ${label(id)} went to "${msg.to}" instead of their number ${to(id)}. Use {{from}} in the "To" box.`);
+          for (const w of rule.mustInclude || []) {
+            if (!msg.text.toLowerCase().includes(w.toLowerCase())) notes.push(`${label(id)}'s reply should mention "${w}" but said: "${msg.text}"`);
+          }
+          if (rule.personal && !msg.text.includes(label(id))) notes.push(`${label(id)}'s reply should greet them by name. Use {{name}} in the message.`);
+        }
+      }
+    }
     if (ex.slackMessages) {
       const d = diff(result.slack.map((s) => s.text.trim()), ex.slackMessages);
       for (const m of d.missing) notes.push(`Slack should have sent: "${m}"`);
@@ -186,7 +235,7 @@
   };
 
   /* ---------- plain-language story of a run: everyday words, the technical term in (brackets) ---------- */
-  const OP_WORDS = { '>': 'more than', '>=': 'at least', '<': 'less than', '<=': 'at most', '=': 'exactly', '!=': 'anything except', contains: 'containing' };
+  const OP_WORDS = { 'is empty': 'empty', 'is not empty': 'filled in', '>': 'more than', '>=': 'at least', '<': 'less than', '<=': 'at most', '=': 'exactly', '!=': 'anything except', contains: 'containing' };
   const who = (it) => it.name || it.customer || it.title || `#${it.id}`;
   function list(items, max = 4) {
     const names = items.map(who);
@@ -195,6 +244,7 @@
     return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
   }
   const count = (n) => (n === 1 ? '1 entry' : `${n} entries`);
+  const quote = (t) => `"${t}"` + (/[.!?]$/.test(t) ? '' : '.');
 
   NQ.explain = function explain(workflow, result, level) {
     const lines = [];
@@ -216,7 +266,9 @@
           break;
         case 'if': {
           const t = io.out.true || [], f = io.out.false || [];
-          lines.push(`Then a yes/no question was asked about every entry: is the ${p.field} ${OP_WORDS[p.op] || 'exactly'} ${NUMERIC.has(p.op) ? p.value : `"${p.value}"`}? (an IF node checking a condition) ` +
+          const question = p.op === 'contains' ? `does the ${p.field} contain "${p.value}"`
+            : `is the ${p.field} ${NO_VALUE.has(p.op) ? OP_WORDS[p.op] : `${OP_WORDS[p.op] || 'exactly'} ${NUMERIC.has(p.op) ? p.value : `"${p.value}"`}`}`;
+          lines.push(`Then a yes/no question was asked about every entry: ${question}? (an IF node checking a condition) ` +
             `${t.length ? `${list(t)} said yes and took the green road (the true branch)` : 'Nobody said yes'}` +
             `${f.length ? `, while ${list(f)} said no and took the red road (the false branch).` : '.'}`);
           break;
@@ -233,7 +285,28 @@
           const msgs = (result.slack || []).filter((m) => m.node === id);
           lines.push(`${list(ins)} ${ins.length === 1 ? 'was' : 'were'} announced in the team chat (the Slack node sent ${msgs.length === 1 ? 'a message' : `${msgs.length} messages`}).` +
             (/\{\{.*\}\}/.test(String(p.message || '')) ? ' Your {{placeholders}} (expressions) were swapped for each person\'s real details, so everyone got their own message.' : '') +
-            (msgs[0] ? ` The first one said: "${msgs[0].text}".` : ''));
+            (msgs[0] ? ` The first one said: ${quote(msgs[0].text)}` : ''));
+          break;
+        }
+        case 'http': {
+          const calls = (result.http || []).filter((h) => h.node === id);
+          const out = io.out.out || [];
+          const c = calls[0];
+          if (!c) break;
+          const verb = c.method === 'POST'
+            ? `sent each entry's details to another app (a POST request, with the details as the request body)`
+            : `asked another app for data (a GET request)`;
+          lines.push(`Next, your workflow ${verb} at the address ${c.url.split('?')[0]} (the URL, which is the app's API).` +
+            (c.url.includes('?') ? ` The part after the ? (query parameters) told the app exactly what to look for: ${c.url.split('?')[1].replace(/&/g, ', ')}.` : '') +
+            (p.key ? ' Your secret pass (the API key) proved you were allowed in.' : '') +
+            ` The app answered "${c.status} ${c.statusText}" (a status code) and sent back ${count(out.length)} (the response)` +
+            (out[0] ? `, starting with ${who(out[0])}.` : '.'));
+          break;
+        }
+        case 'whatsapp': {
+          const msgs = (result.whatsapp || []).filter((m) => m.node === id);
+          lines.push(`${list(ins)} ${ins.length === 1 ? 'got' : 'each got'} a WhatsApp reply on their own phone number (the WhatsApp node sent ${msgs.length === 1 ? 'a message' : `${msgs.length} messages`}).` +
+            (msgs[0] ? ` The first one, to ${msgs[0].to}, said: ${quote(msgs[0].text)}` : ''));
           break;
         }
         case 'sheets':

@@ -64,6 +64,32 @@
       summary: 'Adds one row to a spreadsheet for every item. Each field becomes a column.',
       points: ['Great for logging and keeping records.'],
     },
+    http: {
+      icon: '🌐', title: 'HTTP Request',
+      n8n: 'HTTP Request',
+      analogy: 'A waiter. You place an order (the request) at the right table (the URL), and the waiter brings back what the kitchen made (the response).',
+      goesIn: 'Items from the node before it. Expressions like {{city}} in the URL are filled in from each one.',
+      comesOut: "The app's answer (the response). If it sends back a list, each entry becomes an item.",
+      summary: 'Talks to any app that has an API: fetches data with GET, or sends data with POST.',
+      points: [
+        'Method: GET reads data, POST sends data to be saved.',
+        'URL: the address of the app (find it in the app\'s API docs).',
+        'API key: the secret password some apps ask for. In the game it goes in the "API key" box; in n8n it is a Header Auth credential (header x-api-key).',
+        'Status codes: 200/201 = success, 400 = bad request, 401 = missing or wrong key, 404 = wrong address, 405 = wrong method.',
+      ],
+    },
+    whatsapp: {
+      icon: '🟢', title: 'WhatsApp',
+      n8n: 'WhatsApp Business Cloud (Send Message)',
+      analogy: 'A receptionist who replies on WhatsApp instantly, day and night.',
+      goesIn: 'Items with a phone number and anything you want to say.',
+      comesOut: 'Nothing. It is an action, so the path ends here.',
+      summary: 'Sends one WhatsApp message per item. To and message can use expressions like {{from}} and {{name}}.',
+      points: [
+        'To: the phone number to message. Use {{from}} to reply to whoever wrote.',
+        'Real n8n needs a free Meta developer app with WhatsApp added, plus an access token.',
+      ],
+    },
   };
 
   NQ.GLOSSARY = [
@@ -79,6 +105,18 @@
     ['Operator', 'The comparison used by an IF node, like > (greater than) or = (equals).'],
     ['Expression', 'A placeholder in double curly braces, like {{name}}, replaced by the real value for each item.'],
     ['Run', 'Starting the workflow once so you can see what it does. n8n calls this an execution.'],
+    ['API', 'A door that one app opens for other apps, so they can ask it for data or send it data.'],
+    ['HTTP Request', 'The n8n node that talks to any app with an API.'],
+    ['URL', 'The address of the app (or one part of it), like https://api.example.com/orders.'],
+    ['Method', 'What you want the app to do. GET = give me data. POST = here is data, save it.'],
+    ['API key', 'A secret password made for apps. Keep it private. In n8n it lives in a credential.'],
+    ['Credential', 'Where n8n safely stores a login or API key, so nodes can use it without showing it.'],
+    ['Query parameter', 'A question added to the end of a URL after ?, like ?city=Pune&type=cafe.'],
+    ['Request body', 'The data you send along with a POST, like a letter inside an envelope.'],
+    ['Response', "The app's answer to your request. In n8n it becomes the next items."],
+    ['Status code', 'A number in the answer that says how it went: 200 OK, 401 no key, 404 wrong address, 405 wrong method.'],
+    ['Webhook', 'A web address n8n gives you. When another app sends data to it, your workflow starts.'],
+    ['JSON', 'The text format apps use to swap data, and how n8n saves whole workflows (copy, paste, import).'],
   ];
 
   if (typeof module !== 'undefined' && module.exports) module.exports = NQ;

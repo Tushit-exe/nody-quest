@@ -342,3 +342,44 @@ body.full-view .brand small { display: none; }
 .ask-input:focus { outline: 1px solid #c78bff; }
 .ask-send { align-self: stretch; }
 .ask-send:disabled { opacity: .5; cursor: wait; }
+
+/* ---------- n8n Pro: new nodes, API key card, real-n8n card ---------- */
+.node-http { width: 250px; border-color: #f0b429; }
+.node-http .node-head { background: #3a3220; border-radius: 10px 10px 0 0; }
+.node-whatsapp { border-color: #25d366; }
+.node-whatsapp .node-head { background: #1d3a2a; border-radius: 10px 10px 0 0; }
+.pill.pro { border-color: #f0b429; }
+.pill.pro.current { color: #f0b429; box-shadow: 0 0 0 3px rgba(240,180,41,.25); }
+.pro-chip { color: #f0b429; border-color: #f0b429; }
+.keycard { margin-top: 14px; background: linear-gradient(160deg, #2b2716, #1f2230); border: 1px solid #5c4d1f; border-radius: 10px; padding: 10px 12px; }
+.keycard-head { font-weight: 700; font-size: 14px; }
+.keycard-row { display: flex; gap: 8px; align-items: center; margin: 6px 0 4px; }
+.keycard code { flex: 1; font-size: 14px; padding: 4px 8px; user-select: all; }
+.keycard .small { margin: 0; }
+.real { margin-top: 14px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.real summary { cursor: pointer; font-weight: 600; }
+.real ol { margin: 8px 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; color: #cfd6e4; }
+.real .dl-row { margin: 8px 0 2px; }
+.real-next { margin: 10px 0; padding: 10px 12px; background: #1f2a2a; border: 1px solid #2c4141; border-radius: 8px; font-size: 14px; }
+.real-next .dl-row { margin: 8px 0 0; }
+.reqs { list-style: none; padding: 0; margin: 0 0 10px; font-size: 13px; display: grid; gap: 4px; }
+.reqs code { color: #f0b429; }
+.reqs .ok { color: var(--ok); }
+.reqs .bad { color: var(--bad); }
+
+/* ---------- n8n picture guide ---------- */
+.guide-dlg { max-width: 1000px; width: calc(100% - 40px); max-height: calc(100vh - 40px); overflow: hidden; display: none; flex-direction: column; }
+.guide-dlg[open] { display: flex; }
+.guide-top { display: flex; justify-content: space-between; align-items: center; }
+.guide-tabs { display: flex; gap: 8px; margin: 4px 0 12px; }
+.guide-tabs .pill { padding: 6px 14px; font-size: 14px; }
+.guide-list { overflow-y: auto; display: grid; gap: 14px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.guide-card { display: grid; grid-template-columns: minmax(0, 560px) 1fr; gap: 16px; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.guide-pic svg { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid var(--line); }
+.guide-no { font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+.guide-text h4 { margin: 4px 0 6px; font-size: 17px; }
+.guide-text p { margin: 0 0 10px; color: #cfd6e4; font-size: 14px; }
+@media (max-width: 1100px) { .guide-card { grid-template-columns: 1fr; } }
+/* while dragging a node or a line, Nody fades and lets the pointer through, so he never blocks a drop */
+body.dragging .guide { opacity: .15; }
+body.dragging .guide, body.dragging .guide-bubble { pointer-events: none; }

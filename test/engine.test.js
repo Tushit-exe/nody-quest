@@ -1,10 +1,12 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const NQ = require('../js/engine.js');
+require('../js/mockapi.js');
 require('../js/info.js');
 require('../js/lessons.js');
 const LEVELS = require('../js/levels.js');
 require('../js/master.js');
+require('../js/pro.js');
 require('../js/arena.js');
 require('../js/workshop.js');
 
@@ -31,8 +33,9 @@ const ctx = (level, wf, { done }) => {
   };
 };
 
-test('there are 8 lessons followed by the practice levels', () => {
-  assert.equal(LEVELS.filter((l) => l.kind === 'lesson').length, 8);
+test('there are 8 Academy lessons followed by the practice levels, plus 6 n8n Pro lessons', () => {
+  assert.equal(LEVELS.filter((l) => l.kind === 'lesson' && l.tier !== 'pro').length, 8);
+  assert.equal(LEVELS.filter((l) => l.tier === 'pro').length, 6);
   assert.ok(LEVELS.filter((l) => l.kind === 'practice').length >= 4);
   assert.equal(LEVELS[0].kind, 'lesson');
   const ids = LEVELS.map((l) => l.id);
@@ -265,5 +268,104 @@ test('every node a lesson solution needs can be added from an empty canvas', () 
       assert.equal(NQ.nodeCheck(level, wf, n.type), null, `${level.id}: ${n.type} was blocked`);
       wf.nodes.push({ id: n.id, type: n.type, params: {} });
     }
+  }
+});
+
+
+/* ---------- n8n Pro: pretend API, HTTP Request, WhatsApp ---------- */
+const API = NQ.MOCK_API.base, KEY = NQ.MOCK_API.key;
+const httpWf = (params, next) => ({
+  nodes: [{ id: 'trigger', type: 'trigger', params: {} }, { id: 'h', type: 'http', params }].concat(next ? [next] : []),
+  edges: [{ from: 'trigger', port: 'out', to: 'h' }].concat(next ? [{ from: 'h', port: 'out', to: next.id }] : []),
+});
+
+test('the pretend API answers with real status codes', () => {
+  assert.equal(NQ.mockApi('GET', `${API}/orders`, '', {}).status, 200);
+  assert.equal(NQ.mockApi('GET', `${API}/leads`, '', {}).status, 401);
+  assert.equal(NQ.mockApi('GET', `${API}/leads`, 'wrong', {}).status, 401);
+  assert.equal(NQ.mockApi('GET', `${API}/leads`, KEY, {}).status, 200);
+  assert.equal(NQ.mockApi('GET', `${API}/contacts`, KEY, {}).status, 405);
+  assert.equal(NQ.mockApi('POST', `${API}/contacts`, KEY, { id: 7, name: 'X' }).items[0].contact_id, 'C-1007');
+  assert.equal(NQ.mockApi('GET', `${API}/places`, KEY, {}).status, 400);
+  assert.equal(NQ.mockApi('GET', `${API}/places?city=hubballi&type=cafe`, KEY, {}).items.length, 2);
+  assert.equal(NQ.mockApi('GET', `${API}/nope`, KEY, {}).status, 404);
+  assert.match(NQ.mockApi('GET', 'https://example.com/x', '', {}).message, /no real internet/);
+  assert.match(NQ.mockApi('GET', 'not a url', '', {}).message, /https:\/\//);
+});
+
+test('HTTP Request turns the response into items and fills expressions in the URL', () => {
+  const r = NQ.run(httpWf({ method: 'GET', url: `${API}/places?city={{city}}&type={{category}}`, key: KEY }), [{ id: 1, city: 'Dharwad', category: 'dentist' }]);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.nodeIO.h.out.out.length, 1);
+  assert.equal(r.nodeIO.h.out.out[0].name, 'Dharwad Dental Centre');
+  assert.equal(r.http[0].url, `${API}/places?city=Dharwad&type=dentist`);
+});
+
+test('HTTP Request errors teach the status code', () => {
+  const run = (params) => NQ.run(httpWf(params), [{ id: 1 }]).errors.join(' ');
+  assert.match(run({ method: '', url: `${API}/orders` }), /method/);
+  assert.match(run({ method: 'GET', url: '' }), /URL/);
+  assert.match(run({ method: 'GET', url: `${API}/leads` }), /401 Unauthorized/);
+  assert.match(run({ method: 'POST', url: `${API}/orders` }), /405 Method Not Allowed/);
+  assert.match(run({ method: 'GET', url: `${API}/order` }), /404 Not Found/);
+});
+
+test('IF "is empty" needs no value and splits blank fields from filled ones', () => {
+  const wf = { nodes: [{ id: 'trigger', type: 'trigger', params: {} }, { id: 'a', type: 'if', params: { field: 'website', op: 'is empty', value: '' } }], edges: [{ from: 'trigger', port: 'out', to: 'a' }] };
+  const r = NQ.run(wf, [{ id: 1, website: '' }, { id: 2, website: 'https://x.example' }, { id: 3 }]);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.nodeIO.a.out.true.map((i) => i.id), [1, 3]);
+  assert.deepEqual(r.nodeIO.a.out.false.map((i) => i.id), [2]);
+});
+
+test('WhatsApp bot: replies must go to the sender and greet them by name', () => {
+  const level = LEVELS.find((l) => l.id === 'p6-whatsapp-bot');
+  const wf = build(level);
+  wf.nodes.filter((n) => n.type === 'whatsapp')[0].params.to = '+91 00000 00000';
+  let v = NQ.check(level, NQ.run(wf, level.trigger.items));
+  assert.equal(v.ok, false);
+  assert.match(v.notes.join(' '), /\{\{from\}\}/);
+  const wf2 = build(level);
+  wf2.nodes.filter((n) => n.type === 'whatsapp')[1].params.message = 'We are open 9 to 7.';
+  v = NQ.check(level, NQ.run(wf2, level.trigger.items));
+  assert.equal(v.ok, false);
+  assert.match(v.notes.join(' '), /greet them by name/);
+});
+
+test('lead finder lesson keeps only businesses with no website, and the API key step counts a 401 run', () => {
+  const level = LEVELS.find((l) => l.id === 'p5-lead-finder');
+  const r = NQ.run(build(level), level.trigger.items);
+  assert.deepEqual(r.sheets.map((x) => x.id), [301, 303, 305]);
+  const keys = LEVELS.find((l) => l.id === 'p2-api-keys');
+  const breakStep = keys.steps[3];
+  const wf = build(keys); wf.nodes.find((n) => n.type === 'http').params.key = '';
+  assert.equal(breakStep.done({ wf, events: new Set() }), false);
+  assert.equal(breakStep.done({ wf, events: new Set(['http:401']) }), true);
+});
+
+test('every Pro lesson shows the real n8n settings, and the builds link to real Workshop workflows', () => {
+  const ids = new Set(LEVELS.map((l) => l.id));
+  for (const l of LEVELS.filter((x) => x.tier === 'pro')) {
+    assert.ok(Array.isArray(l.real) && l.real.length >= 2, l.id);
+    for (const w of l.workshops || []) assert.ok(ids.has(w), `${l.id} links to missing ${w}`);
+  }
+  for (const id of ['w4-whatsapp-bot', 'w5-places-leads', 'w6-lead-alert']) assert.ok(ids.has(id), id);
+});
+
+test('the Places lead finder drops businesses that already have a website', () => {
+  const w = LEVELS.find((l) => l.id === 'w5-places-leads');
+  const code = w.workflow().nodes.find((n) => n.type === 'n8n-nodes-base.code').parameters.jsCode;
+  const out = new Function('$input', code)({ first: () => ({ json: { places: [
+    { displayName: { text: 'A Dental' }, nationalPhoneNumber: '0836 1', rating: 4.5 },
+    { displayName: { text: 'B Dental' }, websiteUri: 'https://b.example' },
+  ] } }) });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].json.name, 'A Dental');
+});
+
+test('exported workflows never contain a real-looking API key', () => {
+  for (const w of LEVELS.filter((l) => l.kind === 'workshop')) {
+    const json = JSON.stringify(w.workflow());
+    assert.doesNotMatch(json, /AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,}|EAA[A-Za-z0-9]{20,}/, w.id);
   }
 });

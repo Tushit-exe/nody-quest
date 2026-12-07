@@ -126,6 +126,160 @@
     };
   }
 
+  /* ---------- 4. WhatsApp Auto-Reply Bot ---------- */
+  function whatsappBot() {
+    const trig = 'WhatsApp message received', only = 'Only real text messages', ask = 'Asks about price?',
+      prices = 'Send price list', hours = 'Send opening hours';
+    const cond = (n, left, op, right) => ({
+      conditions: {
+        options: { caseSensitive: false, leftValue: '', typeValidation: 'loose', version: 2 },
+        conditions: [Object.assign({ id: uid(n), leftValue: left, operator: op }, right === undefined ? {} : { rightValue: right })],
+        combinator: 'and',
+      },
+      looseTypeValidation: true,
+      options: { ignoreCase: true },
+    });
+    const send = (n, name, pos, text) => node(n, name, 'n8n-nodes-base.whatsApp', 1, pos, {
+      operation: 'send',
+      phoneNumberId: 'PASTE_YOUR_PHONE_NUMBER_ID',
+      recipientPhoneNumber: '={{ $json.messages[0].from }}',
+      textBody: text,
+      additionalFields: {},
+    });
+    return {
+      name: 'Node Quest - WhatsApp Auto-Reply Bot',
+      nodes: [
+        node(1, trig, 'n8n-nodes-base.whatsAppTrigger', 1, [0, 0], { updates: ['messages'] }, { webhookId: uid(903) }),
+        node(2, only, 'n8n-nodes-base.filter', 2.2, [220, 0],
+          cond(211, '={{ $json.messages?.[0]?.text?.body }}', { type: 'string', operation: 'exists', singleValue: true })),
+        node(3, ask, 'n8n-nodes-base.if', 2.2, [440, 0],
+          cond(212, '={{ $json.messages[0].text.body }}', { type: 'string', operation: 'contains' }, 'price')),
+        send(4, prices, [680, -100], '=Hi {{ $json.contacts?.[0]?.profile?.name || "there" }}! Our price list: cleaning ₹500, whitening ₹2500. Reply BOOK to book a visit.'),
+        send(5, hours, [680, 100], '=Hi {{ $json.contacts?.[0]?.profile?.name || "there" }}! We are open Mon–Sat, 9am–7pm. A team member will reply soon.'),
+      ],
+      connections: {
+        [trig]: { main: [[link(only)]] },
+        [only]: { main: [[link(ask)]] },
+        [ask]: { main: [[link(prices)], [link(hours)]] },
+      },
+      pinData: {},
+      settings: { executionOrder: 'v1' },
+    };
+  }
+
+  /* ---------- 5. Lead Finder with Google Places (API key) ---------- */
+  function placesLeads() {
+    const names = ['Every Monday 9am', 'Settings', 'Search Google Places', 'Keep businesses without a website', 'Save to Google Sheets'];
+    return {
+      name: 'Node Quest - Lead Finder (Google Places)',
+      nodes: [
+        node(1, names[0], 'n8n-nodes-base.scheduleTrigger', 1.2, [0, 0],
+          { rule: { interval: [{ field: 'weeks', triggerAtDay: [1], triggerAtHour: 9 }] } }),
+        node(2, names[1], 'n8n-nodes-base.set', 3.4, [220, 0], {
+          assignments: { assignments: [
+            { id: uid(111), name: 'city', value: 'Hubballi', type: 'string' },
+            { id: uid(112), name: 'category', value: 'dentist', type: 'string' },
+          ] },
+          options: {},
+        }),
+        node(3, names[2], 'n8n-nodes-base.httpRequest', 4.2, [440, 0], {
+          method: 'POST',
+          url: 'https://places.googleapis.com/v1/places:searchText',
+          authentication: 'genericCredentialType',
+          genericAuthType: 'httpHeaderAuth',
+          sendHeaders: true,
+          headerParameters: { parameters: [{
+            name: 'X-Goog-FieldMask',
+            value: 'places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri,places.rating',
+          }] },
+          sendBody: true,
+          specifyBody: 'json',
+          jsonBody: '={{ JSON.stringify({ textQuery: $json.category + " in " + $json.city }) }}',
+          options: {},
+        }),
+        node(4, names[3], 'n8n-nodes-base.code', 2, [660, 0], {
+          jsCode: [
+            "const places = $input.first().json.places || [];",
+            "const today = new Date().toISOString().slice(0, 10);",
+            "return places",
+            "  .filter((p) => !p.websiteUri)",
+            "  .map((p) => ({ json: {",
+            "    name: (p.displayName && p.displayName.text) || '',",
+            "    phone: p.nationalPhoneNumber || '',",
+            "    address: p.formattedAddress || '',",
+            "    rating: p.rating || '',",
+            "    found_on: today,",
+            "  } }));",
+          ].join('\n'),
+        }),
+        node(5, names[4], 'n8n-nodes-base.googleSheets', 4.5, [880, 0], {
+          operation: 'append',
+          documentId: { __rl: true, value: 'PASTE_YOUR_GOOGLE_SHEET_URL_HERE', mode: 'url' },
+          sheetName: { __rl: true, value: 'Sheet1', mode: 'name' },
+          columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: [], schema: [] },
+          options: {},
+        }),
+      ],
+      connections: {
+        [names[0]]: { main: [[link(names[1])]] },
+        [names[1]]: { main: [[link(names[2])]] },
+        [names[2]]: { main: [[link(names[3])]] },
+        [names[3]]: { main: [[link(names[4])]] },
+      },
+      pinData: {},
+      settings: { executionOrder: 'v1' },
+    };
+  }
+
+  /* ---------- 6. Instant New-Lead Alert ---------- */
+  function leadAlert() {
+    const hook = 'New lead from website', save = 'Save the lead', mail = 'Email the owner', reply = 'Thank the visitor';
+    const body = (f) => `$('${hook}').item.json.body.${f}`;
+    return {
+      name: 'Node Quest - Instant New-Lead Alert',
+      nodes: [
+        node(1, hook, 'n8n-nodes-base.webhook', 2, [0, 0],
+          { httpMethod: 'POST', path: 'new-lead', responseMode: 'responseNode', options: {} }, { webhookId: uid(904) }),
+        node(2, save, 'n8n-nodes-base.googleSheets', 4.5, [240, 0], {
+          operation: 'append',
+          documentId: { __rl: true, value: 'PASTE_YOUR_GOOGLE_SHEET_URL_HERE', mode: 'url' },
+          sheetName: { __rl: true, value: 'Sheet1', mode: 'name' },
+          columns: {
+            mappingMode: 'defineBelow',
+            value: {
+              name: `={{ ${body('name')} }}`,
+              phone: `={{ ${body('phone')} }}`,
+              need: `={{ ${body('need')} }}`,
+              received: '={{ $now.toISO() }}',
+            },
+            matchingColumns: [],
+            schema: [],
+          },
+          options: {},
+        }),
+        node(3, mail, 'n8n-nodes-base.gmail', 2.1, [480, 0], {
+          sendTo: 'PASTE_THE_OWNER_EMAIL',
+          subject: `={{ "New lead: " + ${body('name')} }}`,
+          emailType: 'text',
+          message: `={{ "Call them now!\\nName: " + ${body('name')} + "\\nPhone: " + ${body('phone')} + "\\nNeeds: " + ${body('need')} }}`,
+          options: {},
+        }),
+        node(4, reply, 'n8n-nodes-base.respondToWebhook', 1.1, [720, 0], {
+          respondWith: 'json',
+          responseBody: '={{ { ok: true, message: "Thanks! We will call you shortly." } }}',
+          options: {},
+        }),
+      ],
+      connections: {
+        [hook]: { main: [[link(save)]] },
+        [save]: { main: [[link(mail)]] },
+        [mail]: { main: [[link(reply)]] },
+      },
+      pinData: {},
+      settings: { executionOrder: 'v1' },
+    };
+  }
+
   const WORKSHOPS = [
     {
       id: 'w1-lead-finder',
@@ -204,6 +358,85 @@
         honest: 'This version does not check for clashes. Tell clients that, and offer a clash check as a paid upgrade.',
       },
       build: appointment,
+    },
+    {
+      id: 'w4-whatsapp-bot',
+      title: 'WhatsApp Auto-Reply Bot',
+      tier: 'workshop',
+      icon: '🟢',
+      pitch: 'Answers customer WhatsApp messages instantly: people asking about prices get the price list, everyone else gets the opening hours.',
+      who: 'Clinics, salons, gyms, coaching classes and shops whose phone buzzes all day with the same questions.',
+      flow: ['🟢 Customer sends a WhatsApp', '🧹 Ignore delivery receipts', '🔀 Mentions "price"?', '💬 Reply with prices or hours'],
+      free: 'The WhatsApp Business Platform lets you reply to customers who message first. Check Meta\'s current pricing page before promising "free" to a client. n8n self-hosted is free.',
+      setup: [
+        'Go to developers.facebook.com, create an app of type Business, and add the WhatsApp product. Meta gives you a free test phone number.',
+        'In WhatsApp > API Setup, copy the Phone Number ID. Create a permanent access token (Business settings > System users > Generate token, with whatsapp_business_messaging permission).',
+        'Import the JSON into n8n (see the picture guide). In the WhatsApp Trigger node, create a WhatsApp OAuth credential with your App ID and App Secret.',
+        'In both Send nodes, create a WhatsApp API credential with the access token, and replace PASTE_YOUR_PHONE_NUMBER_ID with your Phone Number ID.',
+        'Change the two reply texts to the real business\'s prices and hours.',
+        'Activate the workflow (newer n8n: Publish). The WhatsApp Trigger only works on a public n8n address (n8n Cloud, or self-hosted with a domain).',
+        'From your own phone, message the test number "what are your prices?" and then "are you open?". Check both replies arrive.',
+      ],
+      sell: {
+        offer: 'Instant WhatsApp replies to the questions customers ask most, 24/7, set up in a day.',
+        buyers: 'Dental and skin clinics, salons, gyms, tuition centres, restaurants, local shops.',
+        pitch: 'Hi! I noticed customers WhatsApp you a lot about prices and timings. I can set up instant auto-replies so nobody waits, even at night. Want a free demo on a test number with your own price list?',
+        pricing: 'A one-time setup fee plus a small monthly fee to keep replies and prices up to date. Start with one or two clients, then adjust.',
+        honest: 'It answers simple keyword questions, it does not understand everything. Show the client the demo first, and make sure a human still reads the messages.',
+      },
+      build: whatsappBot,
+    },
+    {
+      id: 'w5-places-leads',
+      title: 'Lead Finder (Google Places)',
+      tier: 'workshop',
+      icon: '📍',
+      pitch: 'The Lead Finder upgraded with Google Places: more businesses, better phone numbers, and practice using a real API key.',
+      who: 'Web designers, social media managers and agencies selling to local businesses, plus anyone selling weekly lead lists.',
+      flow: ['⏰ Every Monday', '⚙️ City + business type', '📍 Google Places search (API key)', '🧹 Keep ones with no website', '📊 Save to Google Sheets'],
+      free: 'Google Maps Platform needs a billing account, but comes with a free monthly usage allowance. Set a budget alert. The OpenStreetMap Lead Finder needs no card at all.',
+      setup: [
+        'In console.cloud.google.com, create a project, enable "Places API (New)" and create an API key (APIs & Services > Credentials). Restrict the key to Places API.',
+        'Set a budget alert under Billing > Budgets & alerts, so you are warned long before any charge.',
+        'Import the JSON into n8n. In "Search Google Places", Authentication is already set to Header Auth: create a credential with Name X-Goog-Api-Key and your key as the Value.',
+        'Open Settings and set the city and category (any words work, like "dental clinic" or "bakery").',
+        'Connect Google Sheets and paste your sheet URL. Row 1 headings: name, phone, address, rating, found_on.',
+        'Click Execute workflow and check the sheet. Then activate it to run every Monday.',
+      ],
+      sell: {
+        offer: 'A fresh weekly list of local businesses without a website, with phone numbers and ratings.',
+        buyers: 'Web designers, SEO freelancers, digital marketing agencies.',
+        pitch: 'Hi! Every Monday I can send you a list of local businesses that have no website yet, with their phone numbers. Want a free sample for your city?',
+        pricing: 'Give a free sample first. Then a monthly subscription per city and category.',
+        honest: 'Google\'s terms limit how long you may store Places data. Use the list to make calls, keep it fresh, and read Google\'s terms before reselling raw data.',
+      },
+      build: placesLeads,
+    },
+    {
+      id: 'w6-lead-alert',
+      title: 'Instant New-Lead Alert',
+      tier: 'workshop',
+      icon: '🔔',
+      pitch: 'The moment someone fills in the website contact form, the lead is saved to a sheet and the owner gets an email to call them right away.',
+      who: 'Any business that gets enquiries from its website: clinics, real estate agents, interior designers, coaching classes.',
+      flow: ['🌐 Contact form sends a lead', '📊 Saved to Google Sheets', '📧 Owner gets an email', '✅ Visitor gets a thank-you'],
+      free: 'Gmail and Google Sheets are free. n8n self-hosted is free.',
+      setup: [
+        'Import the JSON into n8n.',
+        'Connect Google Sheets and paste the sheet URL. Row 1 headings: name, phone, need, received.',
+        'Connect Gmail (Sign in with Google) and replace PASTE_THE_OWNER_EMAIL with the owner\'s address.',
+        'Open the Webhook node and copy the Test URL. Click "Listen for test event".',
+        'Send a test lead from a terminal: curl -X POST <Test URL> -H "Content-Type: application/json" -d \'{"name":"Asha","phone":"98450 11111","need":"Teeth cleaning"}\'',
+        'Check the sheet row, the email and the reply. Then activate the workflow and point the website form at the Production URL.',
+      ],
+      sell: {
+        offer: 'Never miss a website enquiry: every lead is saved and the owner is told instantly.',
+        buyers: 'Clinics, real estate agents, interior designers, tutors, any business with a contact form.',
+        pitch: 'Hi! How fast do you reply to website enquiries? People who get a call within minutes are far more likely to book. I can make every new enquiry land in your inbox and a sheet instantly. Want me to set it up?',
+        pricing: 'A small one-time setup fee. Add a monthly fee if you also host n8n for them.',
+        honest: 'It is only as good as the form feeding it. Test with the real form, and check spam folders on day one.',
+      },
+      build: leadAlert,
     },
   ];
   WORKSHOPS.forEach((w) => { w.kind = 'workshop'; w.build_ = w.build; delete w.build; w.workflow = w.build_; delete w.build_; });

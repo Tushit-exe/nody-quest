@@ -348,5 +348,6 @@
   };
 
   NQ.LESSONS = LESSONS;
+  NQ.lessonKit = { H, read, act, finalize };
   if (typeof module !== 'undefined' && module.exports) module.exports = LESSONS;
 })();

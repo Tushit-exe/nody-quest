@@ -13,8 +13,10 @@ Node Quest is a free browser game that teaches n8n-style automation (triggers, I
 | **Academy** (8 lessons) | Nody walks you through every node. Each step is checked live against what you actually build, then you get a recap and a quiz. |
 | **Practice** (5 levels) | Puzzles with a goal and no hand-holding. A hint is available. |
 | **Master Level** (3 bosses) | Chained IFs, merged paths, stamped data. Triage Desk, VIP Treatment, Final Boss. |
+| **n8n Pro** (6 lessons) | Unlocks after the Academy. Talk to other apps with the **HTTP Request** node against a pretend API (`api.nodyquest.test`): GET and POST, URLs and query parameters, status codes (200, 201, 400, 401, 404, 405) and **API keys**. Then build two things you can sell: a **Lead Finder** (businesses with no website) and a **WhatsApp auto-reply bot**. Each lesson shows the matching settings in real n8n and links to the real workflow. |
 | **Arena** | A new **daily challenge** and endless **random challenges**. Random data, a timer, and 1 to 3 stars. |
-| **Workshop** | Real builds with a downloadable **n8n workflow (.json)**, a setup checklist and a "how to sell this" card. Lead Finder, AI Chatbot, Appointment Bot. |
+| **Workshop** | Real builds with a downloadable **n8n workflow (.json)**, a setup checklist and a "how to sell this" card. Lead Finder, AI Chatbot, Appointment Bot, WhatsApp Auto-Reply Bot, Google Places Lead Finder, Instant New-Lead Alert. |
+| **📸 n8n guide** | A picture guide (simplified drawings of the n8n editor) for importing a workflow (paste or Import from File, credentials, placeholders, Execute, Activate) and exporting one (Download, copy nodes, what a file does not contain). Every picture has an "Ask Master about this step" button. |
 | **Certificate** | Clear every core level and download a certificate image. |
 
 Also: a glossary, a data inspector (see what went into and out of every node), sound effects, confetti, XP ranks, voice narration, and a full view mode (press **F**).
@@ -28,7 +30,7 @@ Also: a glossary, a data inspector (see what went into and out of every node), s
 git clone https://github.com/Tushit-exe/node-quest.git
 cd node-quest
 open index.html        # or just double-click it
-npm test               # 56 tests, Node 18+
+npm test               # 77 tests, Node 18+
 ```
 
 It is built for laptops and desktops (you drag nodes on a canvas), so it shows a notice on small screens.
@@ -91,7 +93,8 @@ The Workshop workflows are written to the n8n import format and checked for stru
 - `js/engine.js` runs a workflow graph (topological order, cycle detection, per-node input/output capture) and checks results by behaviour, not by matching one fixed solution.
 - `js/lessons.js`, `js/levels.js`, `js/master.js` are data: story, goal, live step checks, reference solution.
 - `js/arena.js` generates seeded challenges and computes the expected answer by running a reference workflow, so every challenge is solvable (the tests try 1,200 of them).
-- `js/workshop.js` builds the n8n JSON.
+- `js/mockapi.js` is the pretend API the HTTP Request node talks to (no real internet), with real status codes; `js/pro.js` holds the n8n Pro lessons.
+- `js/workshop.js` builds the n8n JSON; `js/guide.js` draws the import and export picture guide as inline SVG.
 - `js/app.js`, `js/fx.js`, `js/voice.js` are the UI, sounds/confetti/mascot, and narration.
 - `js/ask.js` is the Ask Master chat; `api/ask.js` is the server function that holds the Gemini key and Master's rules.
 
@@ -99,7 +102,7 @@ Vanilla HTML, CSS and JavaScript. No framework.
 
 ## Roadmap
 
-- Switch, Merge, Schedule and HTTP nodes
+- Switch, Merge and Schedule nodes
 - "Fix it" and "Predict the output" puzzles
 - More Workshop builds (review responder, content autopilot)
 - Hindi and Kannada narration

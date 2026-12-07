@@ -32,6 +32,8 @@ test('Master answers a question and the key stays on the server', async () => {
   assert.match(gemini.last.url, /models\/gemini-3\.5-flash-lite:generateContent$/);
   const sent = JSON.parse(gemini.last.opts.body);
   assert.match(sent.systemInstruction.parts[0].text, /only/i);
+  assert.match(sent.systemInstruction.parts[0].text, /HTTP Request/);
+  assert.match(sent.systemInstruction.parts[0].text, /Import from File/);
   assert.match(sent.contents.at(-1).parts[0].text, /Welcome to the Board[\s\S]*What is a trigger\?/);
 });
 

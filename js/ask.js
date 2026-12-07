@@ -4,7 +4,7 @@
   'use strict';
   const NQ = (window.NQ = window.NQ || {});
   const ENDPOINT = NQ.ASK_URL || '/api/ask';
-  const SUGGESTIONS = ['Explain this step to me', "Why didn't my workflow work?", 'What does an IF node do?'];
+  const SUGGESTIONS = ['Explain this step to me', "Why didn't my workflow work?", 'How do I import this into n8n?'];
 
   const history = []; // { role: 'user' | 'master', text }
   let busy = false;
@@ -119,6 +119,12 @@
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
   });
   form.addEventListener('submit', (e) => { e.preventDefault(); send(input.value); });
+
+  // other parts of the game can ask Master a question for the player ("Ask Master about this step")
+  NQ.askMaster = function (question) {
+    open(true);
+    send(question);
+  };
 
   async function send(raw) {
     const question = String(raw || '').trim();
