@@ -1,0 +1,1132 @@
+/* Node Quest UI: guided coach, canvas, data inspector, run and check. */
+(function () {
+  'use strict';
+  const NQ = window.NQ;
+  const LEVELS = NQ.LEVELS;
+  const INFO = NQ.NODE_INFO;
+  const STORE_KEY = 'nodequest-solved-v2';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  const DEFAULT_PARAMS = {
+    trigger: {},
+    if: { field: '', op: '=', value: '' },
+    set: { field: '', value: '' },
+    slack: { message: '' },
+    sheets: {},
+  };
+  const OUT_PORTS = { trigger: ['out'], if: ['true', 'false'], set: ['out'], slack: [], sheets: [] };
+
+  const canvas = document.getElementById('canvas');
+  const resultsBox = document.getElementById('results');
+  const inspectorBox = document.getElementById('inspector');
+  const boardEl = document.querySelector('.board');
+  const layoutEl = document.querySelector('.layout');
+  let svg = null;
+
+  const state = {
+    index: 0, wf: null, seq: 1, result: null, verdict: null, selectedId: null,
+    inspected: new Set(), acked: new Set(), quiz: { i: 0, feedback: null },
+    solved: loadSolved(), mode: null,
+  };
+  const level = () => LEVELS[state.index];
+  const node = (id) => state.wf.nodes.find((n) => n.id === id);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  function loadSolved() {
+    try {
+      const v = JSON.parse(localStorage.getItem(STORE_KEY));
+      return Array.isArray(v) ? v : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function saveSolved() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state.solved)); } catch (e) { /* storage unavailable */ }
+  }
+
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === false || v == null) continue;
+      if (k === 'class') e.className = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v);
+    }
+    for (const kid of kids.flat()) {
+      if (kid == null || kid === false) continue;
+      e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    }
+    return e;
+  }
+  function svgEl(tag, attrs) {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+    return e;
+  }
+  // **bold** and `code` inside lesson text
+  function rich(str) {
+    return String(str).split(/(\*\*[^*]+\*\*|`[^`]+`)/).filter(Boolean).map((part) => {
+      if (part.startsWith('**')) return h('strong', {}, part.slice(2, -2));
+      if (part.startsWith('`')) return h('code', {}, part.slice(1, -1));
+      return part;
+    });
+  }
+
+  /* ---------- level bar ---------- */
+  const tierOf = (L) => (L.kind === 'lesson' ? 'lesson' : L.kind === 'workshop' ? 'workshop' : (L.tier || 'practice'));
+  const gate = (L) => tierOf(L) !== 'lesson' && tierOf(L) !== 'practice' && tierOf(L) !== 'master';
+  const masterDone = () => LEVELS.filter((l) => l.tier === 'master').every((l) => state.solved.includes(l.id));
+  const isUnlocked = (i) => {
+    const L = LEVELS[i];
+    if (tierOf(L) === 'arena' || tierOf(L) === 'workshop') return masterDone();
+    return i === 0 || state.solved.includes(LEVELS[i - 1].id);
+  };
+  const STARS_KEY = 'nodequest-stars';
+  const loadStars = () => { try { return JSON.parse(localStorage.getItem(STARS_KEY)) || {}; } catch (e) { return {}; } };
+  const saveStar = (key, n) => { const m = loadStars(); if ((m[key] || 0) < n) { m[key] = n; try { localStorage.setItem(STARS_KEY, JSON.stringify(m)); } catch (e) { /* no storage */ } } };
+  const totalStars = () => Object.values(loadStars()).reduce((a, b) => a + b, 0);
+  const isCore = (L) => L.kind === 'lesson' || (L.kind === 'practice' && L.tier !== 'arena');
+
+  function paintRank() {
+    const el = document.getElementById('rank');
+    if (!el) return;
+    const core = LEVELS.filter(isCore);
+    const cleared = core.filter((l) => state.solved.includes(l.id)).length;
+    const r = NQ.rank(cleared, core.length, totalStars() * 50);
+    el.replaceChildren(h('span', { class: 'rank-name' }, `⚡ ${r.name}`), h('span', { class: 'rank-xp' }, `${r.xp} XP`),
+      h('span', { class: 'rank-bar' }, h('i', { style: `width:${r.pct}%` })));
+  }
+
+  const GROUPS = { lesson: 'Academy', practice: 'Practice', master: 'Master', arena: 'Arena', workshop: 'Workshop' };
+  function renderLevelBar() {
+    paintRank();
+    const kids = [];
+    let last = null;
+    const count = { lesson: 0, practice: 0, master: 0 };
+    LEVELS.forEach((L, i) => {
+      const t = tierOf(L);
+      if (t !== last) { kids.push(h('span', { class: 'group' }, GROUPS[t])); last = t; }
+      let label;
+      if (t === 'lesson') label = String(count.lesson++);
+      else if (t === 'practice') label = 'P' + ++count.practice;
+      else if (t === 'master') label = 'M' + ++count.master;
+      else if (t === 'arena') label = L.daily ? '📅 Daily' : '🎲 Random';
+      else label = L.icon;
+      const stars = t === 'arena' ? loadStars()[L.daily ? L.id + ':' + NQ.dailySeed() : L.id] : 0;
+      kids.push(h('button', {
+        type: 'button',
+        title: L.title + (isUnlocked(i) ? '' : ' (finish the Master Level to unlock)'),
+        class: 'pill' + (i === state.index ? ' current' : '') + (state.solved.includes(L.id) ? ' done' : '') + (t === 'master' ? ' master' : '') + (t === 'arena' ? ' arena' : ''),
+        disabled: isUnlocked(i) ? false : 'disabled',
+        onclick: () => loadLevel(i),
+      }, label, stars ? ' ' + '★'.repeat(stars) : ''));
+    });
+    document.getElementById('levels').replaceChildren(...kids);
+    paintCert();
+  }
+
+  /* ---------- left panel ---------- */
+  function dataTable(items) {
+    if (!items || items.length === 0) return h('div', { class: 'empty' }, 'No items.');
+    const cols = [];
+    for (const it of items) for (const k of Object.keys(it)) if (!cols.includes(k)) cols.push(k);
+    return h('table', { class: 'data' },
+      h('thead', {}, h('tr', {}, cols.map((c) => h('th', {}, c)))),
+      h('tbody', {}, items.map((it) => h('tr', {}, cols.map((c) => h('td', {}, it[c] === undefined ? '' : it[c])))))
+    );
+  }
+
+  function meetCard(type) {
+    const I = INFO[type];
+    const row = (label, text) => h('p', { class: 'row' }, h('strong', {}, label + ': '), text);
+    return h('details', { class: 'meet', open: 'open' },
+      h('summary', {}, `${I.icon} Meet the ${I.title} node`),
+      h('div', { class: 'meet-body' },
+        h('p', { class: 'n8n' }, 'In n8n it is called: ' + I.n8n),
+        h('p', { class: 'analogy' }, '“' + I.analogy + '”'),
+        row('Goes in', I.goesIn),
+        row('Comes out', I.comesOut),
+        h('ul', {}, I.points.map((p) => h('li', {}, p)))
+      )
+    );
+  }
+
+  function renderBrief() {
+    const L = level();
+    const lessonCount = LEVELS.filter((l) => l.kind === 'lesson').length;
+    if (L.kind === 'workshop') { renderWorkshop(L); return; }
+    const parts = [];
+    if (L.kind === 'lesson') {
+      parts.push(h('span', { class: 'chip' }, `Academy · Lesson ${state.index} of ${lessonCount - 1}`));
+    } else if (L.tier === 'arena') {
+      parts.push(h('span', { class: 'chip arena-chip' }, L.daily ? '📅 Daily challenge' : '🎲 Random challenge'),
+        h('span', { class: 'timer', id: 'arenaTimer' }, '⏱ 0:00'));
+    } else if (L.tier === 'master') {
+      parts.push(h('span', { class: 'chip master-chip' }, `Master Level · ${LEVELS.filter((l) => l.tier === 'master').indexOf(L) + 1} of 3`));
+    } else {
+      parts.push(h('span', { class: 'chip' }, `Practice ${LEVELS.filter((l) => l.kind === 'practice' && !l.tier).indexOf(L) + 1}`));
+    }
+    parts.push(h('h2', {}, L.title), h('p', { class: 'story' }, L.story),
+      h('div', { class: 'goal' }, h('strong', {}, 'Goal: '), L.goal));
+
+    if (L.kind === 'lesson') {
+      parts.push(h('div', { id: 'coach', class: 'coach' }));
+      for (const t of L.meet || []) parts.push(meetCard(t));
+      parts.push(h('h3', {}, `Incoming data · ${L.trigger.label}`), dataTable(L.trigger.items));
+    } else {
+      const hint = h('div', { class: 'hint', hidden: 'hidden' }, L.hint);
+      const hintBtn = h('button', {
+        type: 'button', class: 'ghost hint-btn',
+        onclick: () => { state.hintUsed = true; hint.hidden = !hint.hidden; hintBtn.textContent = hint.hidden ? 'Show hint' : 'Hide hint'; },
+      }, 'Show hint');
+      parts.push(
+        h('h3', {}, `Incoming data · ${L.trigger.label}`), dataTable(L.trigger.items),
+        h('div', { class: 'learn' }, h('strong', {}, '💡 ' + L.learnTitle), h('p', {}, L.learn)),
+        hintBtn, hint
+      );
+    }
+    document.getElementById('brief').replaceChildren(...parts);
+  }
+
+
+  /* ---------- workshop ---------- */
+  const CHECK_KEY = 'nodequest-checks';
+  const loadChecks = () => { try { return JSON.parse(localStorage.getItem(CHECK_KEY)) || {}; } catch (e) { return {}; } };
+  function copyText(text, btn) {
+    const done = () => { const o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(() => { btn.textContent = o; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done); else done();
+  }
+  function downloadJson(name, obj) {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function renderWorkshop(L) {
+    const checks = loadChecks();
+    const mine = new Set(checks[L.id] || []);
+    const flow = h('div', { class: 'wflow' }, L.flow.flatMap((f, i) => (i ? [h('span', { class: 'warrow' }, '→'), h('span', { class: 'wstep' }, f)] : [h('span', { class: 'wstep' }, f)])));
+    const list = h('ul', { class: 'checklist' }, L.setup.map((t, i) => {
+      const box = h('input', { type: 'checkbox', id: `${L.id}-c${i}` });
+      box.checked = mine.has(i);
+      box.addEventListener('change', () => {
+        box.checked ? mine.add(i) : mine.delete(i);
+        const all = loadChecks(); all[L.id] = [...mine];
+        try { localStorage.setItem(CHECK_KEY, JSON.stringify(all)); } catch (e) { /* no storage */ }
+        li.classList.toggle('ticked', box.checked);
+        if (box.checked && mine.size === L.setup.length) { NQ.sfx('win'); NQ.confetti(true); markSolved(L); }
+      });
+      const li = h('li', { class: mine.has(i) ? 'ticked' : '' }, box, h('label', { for: `${L.id}-c${i}` }, t));
+      return li;
+    }));
+    const pitchBtn = h('button', { type: 'button', class: 'ghost', onclick: (e) => copyText(L.sell.pitch, e.target) }, 'Copy message');
+    const dl = h('button', { type: 'button', class: 'run big', onclick: () => { downloadJson(`${L.id}.json`, L.workflow()); NQ.sfx('win'); } }, '⬇ Download n8n workflow (.json)');
+    const cp = h('button', { type: 'button', class: 'ghost', onclick: (e) => copyText(JSON.stringify(L.workflow(), null, 2), e.target) }, 'Copy JSON');
+    document.getElementById('brief').replaceChildren(
+      h('span', { class: 'chip workshop-chip' }, 'Workshop · a real build'),
+      h('h2', {}, `${L.icon} ${L.title}`),
+      h('p', { class: 'story' }, L.pitch),
+      h('div', { class: 'goal' }, h('strong', {}, 'Who needs this: '), L.who),
+      h('h3', {}, 'How it works'), flow,
+      h('p', { class: 'muted' }, '💸 Cost to run: ' + L.free),
+      h('div', { class: 'dl-row' }, dl, cp),
+      h('h3', {}, 'Real setup checklist'),
+      h('p', { class: 'muted' }, 'Tick each box as you do it. Finishing the list counts as clearing this build.'),
+      list,
+      h('div', { class: 'sell' },
+        h('h3', {}, '💼 How to sell this'),
+        h('p', {}, h('strong', {}, 'The offer: '), L.sell.offer),
+        h('p', {}, h('strong', {}, 'Who buys: '), L.sell.buyers),
+        h('p', {}, h('strong', {}, 'First message to send:')),
+        h('blockquote', {}, L.sell.pitch), pitchBtn,
+        h('p', {}, h('strong', {}, 'Pricing: '), L.sell.pricing),
+        h('p', { class: 'honest' }, h('strong', {}, 'Be honest: '), L.sell.honest))
+    );
+  }
+
+  /* ---------- arena ---------- */
+  let timerId = null;
+  const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  function startArena() {
+    clearInterval(timerId);
+    state.arenaStart = Date.now(); state.arenaDone = false; state.hintUsed = false; state.arenaResult = null;
+    timerId = setInterval(() => {
+      const el = document.getElementById('arenaTimer');
+      if (el && !state.arenaDone) el.textContent = '⏱ ' + fmt((Date.now() - state.arenaStart) / 1000);
+    }, 500);
+  }
+  function stopArena() { clearInterval(timerId); timerId = null; }
+  function arenaWin(L) {
+    state.arenaDone = true;
+    const secs = Math.round((Date.now() - state.arenaStart) / 1000);
+    let stars = NQ.starsFor(secs, state.wf.nodes.length, L.nodeBudget);
+    if (state.hintUsed) stars = Math.min(stars, 2);
+    saveStar(L.daily ? L.id + ':' + NQ.dailySeed() : L.id, stars);
+    state.arenaResult = { secs, stars };
+    NQ.sfx('win'); NQ.confetti(true);
+    renderLevelBar();
+  }
+
+  /* ---------- certificate ---------- */
+  const certReady = () => LEVELS.filter(isCore).every((l) => state.solved.includes(l.id));
+  function paintCert() {
+    const b = document.getElementById('certBtn');
+    if (b) b.hidden = !certReady();
+  }
+  function drawCert(name) {
+    const cv = document.getElementById('certCanvas');
+    const g = cv.getContext('2d');
+    const W = cv.width, Hh = cv.height;
+    const bg = g.createLinearGradient(0, 0, W, Hh);
+    bg.addColorStop(0, '#1a1d26'); bg.addColorStop(1, '#2a1d2e');
+    g.fillStyle = bg; g.fillRect(0, 0, W, Hh);
+    g.strokeStyle = '#ff6d5a'; g.lineWidth = 6; g.strokeRect(30, 30, W - 60, Hh - 60);
+    g.strokeStyle = '#ffd27a'; g.lineWidth = 2; g.strokeRect(46, 46, W - 92, Hh - 92);
+    g.textAlign = 'center';
+    g.fillStyle = '#ff6d5a'; g.font = '700 34px system-ui, sans-serif'; g.fillText('⬡  NODE QUEST', W / 2, 130);
+    g.fillStyle = '#e8ebf2'; g.font = '700 64px Georgia, serif'; g.fillText('Certificate of Completion', W / 2, 240);
+    g.fillStyle = '#8b93a7'; g.font = '26px system-ui, sans-serif'; g.fillText('This certifies that', W / 2, 320);
+    g.fillStyle = '#ffd27a'; g.font = 'italic 700 78px Georgia, serif'; g.fillText(name || 'Your Name', W / 2, 420);
+    g.fillStyle = '#e8ebf2'; g.font = '28px system-ui, sans-serif';
+    g.fillText('cleared every Academy lesson, Practice level and Master boss', W / 2, 500);
+    g.fillText('and can build n8n-style automation workflows.', W / 2, 540);
+    const r = NQ.rank(LEVELS.filter(isCore).length, LEVELS.filter(isCore).length, totalStars() * 50);
+    g.fillStyle = '#3ddc97'; g.font = '700 30px system-ui, sans-serif';
+    g.fillText(`Rank: ${r.name}   ·   ${r.xp} XP   ·   ${totalStars()} Arena stars`, W / 2, 620);
+    g.fillStyle = '#8b93a7'; g.font = '22px system-ui, sans-serif';
+    g.fillText(new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), W / 2, 690);
+  }
+  function setupCert() {
+    const dlg = document.getElementById('certDialog');
+    const input = document.getElementById('certName');
+    try { input.value = localStorage.getItem('nodequest-name') || ''; } catch (e) { /* no storage */ }
+    const redraw = () => { drawCert(input.value.trim()); try { localStorage.setItem('nodequest-name', input.value.trim()); } catch (e) { /* no storage */ } };
+    input.addEventListener('input', redraw);
+    document.getElementById('certBtn').addEventListener('click', () => { redraw(); dlg.showModal(); NQ.sfx('win'); });
+    document.getElementById('certClose').addEventListener('click', () => dlg.close());
+    document.getElementById('certSave').addEventListener('click', () => {
+      redraw();
+      const a = h('a', { href: document.getElementById('certCanvas').toDataURL('image/png'), download: 'node-quest-certificate.png' });
+      document.body.append(a); a.click(); a.remove();
+    });
+  }
+
+  /* ---------- coach ---------- */
+  const coachCtx = () => ({
+    wf: state.wf, result: state.result, verdict: state.verdict,
+    selectedId: state.selectedId, inspected: state.inspected, acked: state.acked,
+  });
+
+  function markSolved(L) {
+    if (!state.solved.includes(L.id)) {
+      state.solved.push(L.id);
+      saveSolved();
+      NQ.sfx('win'); NQ.confetti(true);
+    }
+    renderLevelBar();
+    refreshCoach();
+  }
+
+  function answerQuiz(L, idx) {
+    const q = L.quiz[state.quiz.i];
+    state.quiz.feedback = idx === q.answer
+      ? { ok: true, text: 'Correct! ' + q.explain }
+      : { ok: false, text: 'Not quite. ' + q.explain + ' Try again.' };
+    refreshCoach();
+  }
+
+  function continueQuiz(L) {
+    state.quiz.feedback = null;
+    if (state.quiz.i + 1 >= L.quiz.length) markSolved(L);
+    else { state.quiz.i++; refreshCoach(); }
+  }
+
+  function quizBlock(L) {
+    const q = L.quiz[state.quiz.i];
+    const fb = state.quiz.feedback;
+    const answered = fb && fb.ok;
+    return h('div', { class: 'quiz' },
+      h('div', { class: 'quiz-h' }, `Quick check ${state.quiz.i + 1} of ${L.quiz.length}`),
+      h('p', { class: 'quiz-q' }, q.q),
+      answered ? null : q.options.map((o, idx) => h('button', { type: 'button', class: 'opt', onclick: () => answerQuiz(L, idx) }, o)),
+      fb ? h('div', { class: 'fb ' + (fb.ok ? 'ok' : 'bad') }, fb.text) : null,
+      answered ? h('button', { type: 'button', class: 'run', onclick: () => continueQuiz(L) },
+        state.quiz.i + 1 >= L.quiz.length ? 'Finish lesson ✓' : 'Next question →') : null
+    );
+  }
+
+  function completionBlock(L) {
+    const solved = state.solved.includes(L.id);
+    const kids = [h('div', { class: 'done-title' }, '✅ Well done!'), h('ul', { class: 'recap' }, L.recap.map((r) => h('li', {}, r)))];
+    if (L.quiz && !solved) {
+      kids.push(quizBlock(L));
+    } else {
+      if (!solved) markSolved(L);
+      const next = LEVELS[state.index + 1];
+      kids.push(next
+        ? h('button', { type: 'button', class: 'run next', onclick: () => loadLevel(state.index + 1) },
+          next.kind === 'lesson' ? 'Next lesson →' : 'Start practice →')
+        : h('p', {}, '🎉 You finished everything.'));
+    }
+    return h('div', { class: 'done-box' }, kids);
+  }
+
+  /* ---------- floating Nody guide: hovers beside whatever the step is about ---------- */
+  const guide = { el: null, bubble: null, key: null, selector: null, target: null, raf: 0 };
+  function guideEl() {
+    if (!guide.el) {
+      guide.bubble = h('div', { class: 'guide-bubble' });
+      guide.el = h('div', { class: 'guide', 'aria-live': 'polite' }, NQ.nody('small'), guide.bubble);
+      guide.el.hidden = true;
+      document.body.append(guide.el);
+    }
+    return guide.el;
+  }
+  function showGuide(selector, key, build) {
+    const el = guideEl();
+    if (guide.key !== key) {
+      guide.key = key;
+      guide.bubble.replaceChildren(...build());
+      el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    }
+    if (guide.selector !== selector) { guide.selector = selector; guide.target = null; }
+    el.hidden = false;
+    if (!guide.raf) guide.raf = requestAnimationFrame(placeGuide);
+  }
+  function hideGuide() {
+    if (guide.el) guide.el.hidden = true;
+    guide.key = guide.selector = guide.target = null;
+    cancelAnimationFrame(guide.raf); guide.raf = 0;
+  }
+  function placeGuide() {
+    guide.raf = 0;
+    const el = guide.el;
+    if (!el || el.hidden) return;
+    if (!guide.target || !guide.target.isConnected) guide.target = document.querySelector(guide.selector);
+    const t = guide.target;
+    const r = t && t.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight, M = 8, GAP = 14;
+    const visible = r && r.width > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+    el.classList.toggle('away', !visible);
+    if (visible) {
+      const w = el.offsetWidth, gh = el.offsetHeight;
+      let side, x, y;
+      // Nody's face sits level with the target's middle; the bubble hangs below it
+      const faceY = r.top + Math.min(r.height / 2, 40) - 28;
+      if (r.width > vw * 0.6) { side = 'inside'; x = r.right - 16 - w; y = r.top + 16; }
+      else if (r.right + GAP + w <= vw - M) { side = 'right'; x = r.right + GAP; y = faceY; }
+      else if (r.left - GAP - w >= M) { side = 'left'; x = r.left - GAP - w; y = faceY; }
+      else if (r.bottom + GAP + gh <= vh - M) { side = 'below'; x = r.left + r.width / 2 - w / 2; y = r.bottom + GAP; }
+      else { side = 'above'; x = r.left + r.width / 2 - w / 2; y = r.top - GAP - gh; }
+      x = Math.max(M, Math.min(x, vw - w - M));
+      y = Math.max(M, Math.min(y, vh - gh - M));
+      el.dataset.side = side;
+      el.style.left = Math.round(x) + 'px';
+      el.style.top = Math.round(y) + 'px';
+    }
+    guide.raf = requestAnimationFrame(placeGuide);
+  }
+
+  // after a successful run Nody tells the story of what just happened
+  function explainBubble() {
+    const ex = state.explain;
+    const speakText = ex.lines.join(' ').replace(/[()]/g, '');
+    return [
+      h('span', { class: 'stepno' }, "Here's what just happened"),
+      h('ol', { class: 'explain' }, ex.lines.map((line) => h('li', {},
+        withTech(line)))),
+      h('div', { class: 'guide-actions' },
+        h('button', { type: 'button', class: 'ghost listen', title: 'Listen', onclick: () => NQ.speak('explain', speakText) }, '🔊'),
+        h('button', { type: 'button', class: 'run', onclick: () => { state.explain = null; NQ.stopVoice(); refreshCoach(); } }, 'Got it →')),
+    ];
+  }
+
+  /* ---------- wrong node: block it, and let Nody say why and what to do instead ---------- */
+  const DOUBLE = {
+    slack: 'every entry would be announced twice, so your team gets double pings (duplicate messages)',
+    sheets: 'every entry would be written twice, so the spreadsheet fills up with copies (duplicate rows)',
+    if: 'you would be asking the same yes/no question twice, which only makes the roads confusing (a redundant condition)',
+    set: 'every entry would get the same sticky note stamped twice, doing nothing new (a redundant step)',
+    trigger: 'the workflow would have two doorbells (two triggers), and every workflow only needs one',
+  };
+  function warnWrongNode(type, problem) {
+    const I = INFO[type];
+    const L = level();
+    const ctx = coachCtx();
+    const cur = L.steps ? L.steps.findIndex((s) => !s.done(ctx)) : -1;
+    const step = cur >= 0 ? L.steps[cur] : null;
+    const what = problem.reason === 'extra'
+      ? `You already have ${problem.have === 1 ? 'a' : problem.have} ${I.title} node${problem.have === 1 ? '' : 's'}, and this lesson only needs ${problem.need}. If I let you add another one, ${DOUBLE[type] || 'it would just sit there doing the same job again'}.`
+      : `This lesson doesn't use the ${I.title} node. ${I.summary} Added here, it would either sit unconnected and never run (an orphan node), or, if you wired it in, change what this workflow does, so the goal would no longer be met.`;
+    const path = !step
+      ? 'Your workflow already has every node it needs. Press **▶ Run workflow** and see what happens.'
+      : step.read
+        ? `First read my tip and tap **Got it →**. Right now we're on step ${cur + 1}: ${step.text}`
+        : `Right now we're on step ${cur + 1} of ${L.steps.length}: ${step.text}`;
+    state.warn = { key: 'warn:' + Date.now(), type, what, path };
+    NQ.sfx('bad');
+    const btn = document.querySelector(`#palette button[data-type="${type}"]`);
+    if (btn) { btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); }
+    if (state.voiceOn) NQ.speak('warn', `Hold on! ${what} ${path}`.replace(/\*\*|[()]/g, ''));
+    refreshCoach();
+  }
+  function warnBubble() {
+    const w = state.warn;
+    return [
+      h('span', { class: 'stepno warn-title' }, `Hold on, I stopped that one`),
+      h('p', {}, h('strong', {}, 'What would happen: '), withTech(w.what)),
+      h('p', {}, h('strong', {}, 'The right path: '), rich(w.path)),
+      h('div', { class: 'guide-actions' },
+        h('button', { type: 'button', class: 'run', onclick: () => { state.warn = null; NQ.stopVoice(); refreshCoach(); } }, 'Got it, back on track →')),
+    ];
+  }
+  // turn "(technical word)" into the same little tag the run explanation uses
+  function withTech(str) {
+    return str.split(/(\([^)]*\))/).map((part) => (/^\(.*\)$/.test(part) ? h('span', { class: 'tech' }, part.slice(1, -1)) : part));
+  }
+
+  function refreshCoach() {
+    const box = document.getElementById('coach');
+    const L = level();
+    const ctx = box && L.steps ? coachCtx() : null;
+    const cur = ctx ? L.steps.findIndex((s) => !s.done(ctx)) : -1;
+    const warned = !!state.warn;
+    if (warned) {
+      guideEl().classList.add('wide');
+      // a duplicate points at the node you already have; anything else at the button you clicked
+      const t = state.warn.type;
+      showGuide(document.querySelector(`.node-${t}`) ? `.node-${t}` : `#palette button[data-type="${t}"]`, state.warn.key, warnBubble);
+    } else if (state.explain && cur < 0) {
+      guideEl().classList.add('wide');
+      showGuide('#canvas', state.explain.key, explainBubble);
+    } else if (guide.el) guide.el.classList.remove('wide');
+    if (!box || !L.steps) { if (!state.explain && !warned) hideGuide(); return; }
+    const stepChanged = !!state.lastCur && state.lastCur.id === L.id && state.lastCur.i !== cur;
+    if (state.lastCur && state.lastCur.id === L.id && cur > state.lastCur.i) { NQ.sfx('step'); }
+    state.lastCur = { id: L.id, i: cur };
+    const dots = h('div', { class: 'dots' }, L.steps.map((s, i) =>
+      h('span', { class: 'dot' + (cur === -1 || i < cur ? ' done' : '') + (i === cur ? ' current' : '') })));
+
+    if (cur >= 0) {
+      const s = L.steps[cur];
+      box.classList.add('slim');
+      box.replaceChildren(h('span', { class: 'stepno' }, `Step ${cur + 1} of ${L.steps.length}`), dots);
+      if (!warned) showGuide(s.target, L.id + ':' + cur, () => [
+        h('span', { class: 'stepno' }, `Step ${cur + 1} of ${L.steps.length}`),
+        h('p', {}, rich(s.text)),
+        h('div', { class: 'guide-actions' },
+          h('button', { type: 'button', class: 'ghost listen', title: 'Listen', onclick: () => NQ.speak(NQ.clipId(L.id, cur), s.text) }, '🔊'),
+          s.read ? h('button', { type: 'button', class: 'run', onclick: () => { state.acked.add(cur); refreshCoach(); } }, 'Got it →') : null),
+      ]);
+      if (state.lastSpoken !== L.id + ':' + cur) {
+        state.lastSpoken = L.id + ':' + cur;
+        if (state.voiceOn) NQ.speak(NQ.clipId(L.id, cur), s.text);
+      }
+      if (stepChanged) {
+        const target = document.querySelector(s.target);
+        if (target && document.getElementById('brief').contains(target)) {
+          requestAnimationFrame(() => target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+        }
+      }
+      return;
+    }
+    if (!state.explain && !warned) hideGuide();
+    box.classList.remove('slim');
+    const kids = [h('div', { class: 'coach-head' }, NQ.nody('small'), h('span', {}, 'Nody says')), dots];
+    if (NQ.lessonComplete(L, ctx)) {
+      kids.push(completionBlock(L));
+    } else {
+      kids.push(h('div', { class: 'coach-step' }, h('p', {},
+        'All the steps are done, but the result is not quite right yet. Read the note under the canvas, fix the workflow and run it again.')));
+    }
+    box.replaceChildren(...kids);
+  }
+
+  /* ---------- palette and workflow editing ---------- */
+  function renderPalette() {
+    const types = level().allowed || [];
+    document.getElementById('palette').replaceChildren(
+      ...(types.length
+        ? types.map((type) => h('button', { type: 'button', 'data-type': type, onclick: () => addNode(type) }, `+ ${INFO[type].icon} ${INFO[type].title}`))
+        : [h('span', { class: 'muted' }, 'No nodes to add in this lesson.')])
+    );
+  }
+
+  // Place nodes left to right in flow order: processing nodes (IF, Edit Fields) first,
+  // actions (Slack, Sheets) one column to the right of them. Never on top of another node.
+  function findSlot(type) {
+    const W = canvas.clientWidth || 900;
+    const NW = 210, NH = 160;
+    const cols = [270, 530, 790].map((cx) => Math.min(cx, Math.max(0, W - NW - 10)));
+    const rows = [12, 172, 332];
+    const processing = state.wf.nodes.filter((n) => n.type === 'if' || n.type === 'set').length;
+    const isProcessing = type === 'if' || type === 'set';
+    const preferred = Math.min(2, processing);
+    const order = [preferred, ...[0, 1, 2].filter((c) => c !== preferred)];
+    // processing nodes keep to the preferred column when possible, actions prefer the column after the last processor
+    const wanted = isProcessing ? order : [Math.min(2, processing), ...[2, 1, 0].filter((c) => c !== Math.min(2, processing))];
+    for (const ci of wanted) {
+      for (const y of rows) {
+        const clash = state.wf.nodes.some((n) => Math.abs(n.x - cols[ci]) < NW && Math.abs(n.y - y) < NH);
+        if (!clash) return { x: cols[ci], y };
+      }
+    }
+    return { x: 270 + Math.floor(Math.random() * 40), y: 12 + Math.floor(Math.random() * 40) };
+  }
+
+  function addNode(type) {
+    const problem = NQ.nodeCheck(level(), state.wf, type);
+    if (problem) { warnWrongNode(type, problem); return; }
+    if (state.warn) state.warn = null;
+    const slot = findSlot(type);
+    state.wf.nodes.push({
+      id: 'n' + state.seq++,
+      type,
+      x: slot.x,
+      y: slot.y,
+      params: { ...DEFAULT_PARAMS[type] },
+    });
+    structureChanged();
+  }
+
+  function removeNode(id) {
+    state.wf.nodes = state.wf.nodes.filter((n) => n.id !== id);
+    state.wf.edges = state.wf.edges.filter((e) => e.from !== id && e.to !== id);
+    if (state.selectedId === id) state.selectedId = null;
+    state.inspected.delete(id);
+    structureChanged();
+  }
+
+  function removeEdge(edge) {
+    state.wf.edges = state.wf.edges.filter((e) => e !== edge);
+    NQ.sfx('pop');
+    state.justAdded = 'n' + (state.seq - 1);
+    structureChanged();
+    state.justAdded = null;
+  }
+
+  function connect(from, port, to) {
+    const target = node(to);
+    if (!target || target.type === 'trigger' || from === to) { drawEdges(); return; }
+    if (state.wf.edges.some((e) => e.from === from && e.port === port && e.to === to)) { drawEdges(); return; }
+    state.wf.edges.push({ from, port, to });
+    NQ.sfx('link');
+    structureChanged();
+  }
+
+  function invalidateRun() {
+    state.result = null;
+    if (state.explain) { state.explain = null; refreshCoach(); }
+    state.verdict = null;
+    state.inspected = new Set();
+    clearResults();
+  }
+
+  function structureChanged() {
+    invalidateRun();
+    renderCanvas();
+    renderInspector();
+    refreshCoach();
+  }
+
+  function paramsChanged() {
+    invalidateRun();
+    drawEdges();
+    renderInspector();
+    refreshCoach();
+  }
+
+  /* ---------- canvas rendering ---------- */
+  function control(n, key, kind, opts) {
+    if (kind === 'select') {
+      const s = h('select', { 'data-key': key },
+        opts.blank ? h('option', { value: '' }, opts.blank) : null,
+        opts.options.map((o) => h('option', { value: o }, o)));
+      s.value = n.params[key] ?? '';
+      s.addEventListener('change', () => { n.params[key] = s.value; paramsChanged(); });
+      return s;
+    }
+    const i = h('input', { type: 'text', 'data-key': key, placeholder: opts.placeholder || '', autocomplete: 'off' });
+    i.value = n.params[key] ?? '';
+    i.addEventListener('input', () => { n.params[key] = i.value; paramsChanged(); });
+    return i;
+  }
+
+  function nodeBody(n) {
+    switch (n.type) {
+      case 'trigger':
+        return [h('div', { class: 'muted' }, level().trigger.label), h('div', { class: 'muted' }, `${level().trigger.items.length} items`)];
+      case 'if':
+        return [
+          control(n, 'field', 'select', { options: level().fields, blank: 'field…' }),
+          control(n, 'op', 'select', { options: NQ.OPERATORS }),
+          control(n, 'value', 'text', { placeholder: 'value' }),
+        ];
+      case 'set':
+        return [
+          control(n, 'field', 'text', { placeholder: 'field name' }),
+          control(n, 'value', 'text', { placeholder: 'value, e.g. paid or {{name}}' }),
+        ];
+      case 'slack':
+        return [control(n, 'message', 'text', { placeholder: 'message, e.g. Hi {{name}}' })];
+      default:
+        return [h('div', { class: 'muted' }, 'Adds each item as a row')];
+    }
+  }
+
+  function nodeEl(n) {
+    const I = INFO[n.type];
+    const ports = OUT_PORTS[n.type];
+    const tops = n.type === 'if' ? { true: '36%', false: '78%' } : { out: '50%' };
+    const d = h('div', { class: `node node-${n.type}` + (n.id === state.selectedId ? ' selected' : '') + (n.id === state.justAdded ? ' pop' : ''), 'data-id': n.id },
+      h('div', { class: 'node-head', title: 'Click to inspect · drag to move' },
+        h('span', {}, `${I.icon} ${I.title}`),
+        n.type === 'trigger' ? null : h('button', { type: 'button', class: 'del', title: 'Delete node', onclick: () => removeNode(n.id) }, '×')
+      ),
+      h('div', { class: 'node-body' }, nodeBody(n)),
+      n.type === 'trigger' ? null : h('div', { class: 'port in', 'data-node': n.id }),
+      ports.map((port) => {
+        const p = h('div', { class: 'port out', 'data-node': n.id, 'data-port': port });
+        p.style.top = tops[port];
+        return p;
+      }),
+      n.type === 'if' ? ports.map((port) => {
+        const l = h('span', { class: 'plabel' }, port);
+        l.style.top = tops[port];
+        return l;
+      }) : null
+    );
+    d.style.left = n.x + 'px';
+    d.style.top = n.y + 'px';
+    return d;
+  }
+
+  function renderCanvas() {
+    canvas.replaceChildren();
+    svg = svgEl('svg', { class: 'edges' });
+    canvas.append(svg);
+    for (const n of state.wf.nodes) canvas.append(nodeEl(n));
+    drawEdges();
+  }
+
+  /* ---------- data inspector ---------- */
+  function selectNode(id) {
+    state.selectedId = id;
+    if (state.result) state.inspected.add(id);
+    canvas.querySelectorAll('.node').forEach((el) => el.classList.toggle('selected', el.dataset.id === id));
+    renderInspector();
+    refreshCoach();
+  }
+
+  function renderInspector() {
+    const L = level();
+    inspectorBox.hidden = L.build === false;
+    if (L.build === false) { inspectorBox.replaceChildren(); return; }
+    const n = state.selectedId && node(state.selectedId);
+    if (!n) {
+      inspectorBox.replaceChildren(h('div', { class: 'insp-empty' },
+        '🔍 Data inspector: click a node\'s title bar to see the data going in and out of it.'));
+      return;
+    }
+    const I = INFO[n.type];
+    const io = state.result && state.result.nodeIO[n.id];
+    const err = state.result && state.result.nodeErrors[n.id];
+    const section = (title, ...body) => h('div', { class: 'insp-col' }, h('h5', {}, title), body);
+
+    // INPUT
+    let input;
+    if (n.type === 'trigger') input = h('div', { class: 'empty' }, 'Nothing. A trigger is where data starts.');
+    else if (!state.result) input = h('div', { class: 'empty' }, 'Press Run to see what arrives here.');
+    else if (!io) input = h('div', { class: 'empty' }, 'This node did not run. Is it connected to the trigger?');
+    else input = dataTable(io.in);
+
+    // OUTPUT(S)
+    const outs = [];
+    if (n.type === 'slack') {
+      const msgs = state.result ? state.result.slack.filter((s) => s.node === n.id) : null;
+      outs.push(section('Output', h('div', { class: 'empty' }, 'None. Actions end the path.'),
+        msgs ? h('div', {}, h('strong', {}, `Sent ${msgs.length} message(s):`), h('ul', {}, msgs.map((m) => h('li', {}, m.text)))) : null));
+    } else if (n.type === 'sheets') {
+      const rows = state.result ? state.result.sheets.filter((r) => r.__node === n.id) : null;
+      outs.push(section('Output', h('div', { class: 'empty' }, 'None. Actions end the path.'),
+        rows ? h('div', {}, h('strong', {}, `Added ${rows.length} row(s)`)) : null));
+    } else if (n.type === 'trigger') {
+      outs.push(section('Output', dataTable(io ? io.out.out : level().trigger.items)));
+    } else {
+      for (const port of OUT_PORTS[n.type]) {
+        const label = n.type === 'if' ? (port === 'true' ? '✅ true output' : '❌ false output') : 'Output';
+        const body = !state.result ? h('div', { class: 'empty' }, 'Press Run to see the result.')
+          : !io ? h('div', { class: 'empty' }, 'This node did not run.')
+          : dataTable(io.out[port] || []);
+        outs.push(section(label + (io && io.out[port] ? ` (${io.out[port].length})` : ''), body));
+      }
+    }
+
+    inspectorBox.replaceChildren(...[
+      h('div', { class: 'insp-head' }, h('strong', {}, `${I.icon} ${I.title} node`), h('span', { class: 'muted' }, ' · ' + I.summary)),
+      err ? h('div', { class: 'fb bad' }, '⚠ ' + err) : null,
+      h('div', { class: 'insp-grid' },
+        section(`Input${io ? ` (${io.in.length})` : ''}`, input),
+        outs),
+    ].filter(Boolean));
+  }
+
+  /* ---------- edges and item animation ---------- */
+  function portPos(nodeId, kind, port, cr) {
+    const sel = `.port.${kind}[data-node="${nodeId}"]` + (kind === 'out' ? `[data-port="${port}"]` : '');
+    const p = canvas.querySelector(sel);
+    if (!p) return null;
+    const r = p.getBoundingClientRect();
+    return { x: r.left + r.width / 2 - cr.left, y: r.top + r.height / 2 - cr.top };
+  }
+
+  function curve(a, b) {
+    const dx = Math.max(40, Math.abs(b.x - a.x) / 2);
+    return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
+  }
+
+  function drawEdges(animate) {
+    if (!svg) return;
+    svg.replaceChildren();
+    const cr = canvas.getBoundingClientRect();
+    const flows = [];
+    for (const e of state.wf.edges) {
+      const a = portPos(e.from, 'out', e.port, cr);
+      const b = portPos(e.to, 'in', null, cr);
+      if (!a || !b) continue;
+      const d = curve(a, b);
+      const color = e.port === 'true' ? '#3ddc97' : e.port === 'false' ? '#ff6b6b' : '#9aa4b2';
+      const visible = svgEl('path', { d, class: 'edge', stroke: color });
+      svg.append(visible);
+      const hit = svgEl('path', { d, class: 'edge-hit' });
+      hit.addEventListener('click', () => removeEdge(e));
+      svg.append(hit);
+      if (state.result) {
+        const c = state.result.edgeCounts[NQ.edgeKey(e)];
+        if (c !== undefined) {
+          const t = svgEl('text', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 8, class: 'edge-label', 'text-anchor': 'middle' });
+          t.textContent = c === 1 ? '1 item' : `${c} items`;
+          svg.append(t);
+          if (animate && c > 0) flows.push({ path: visible, count: c });
+        }
+      }
+    }
+    if (flows.length) animateDots(flows);
+  }
+
+  function animateDots(flows) {
+    const dots = [];
+    for (const f of flows) {
+      let len = 0;
+      try { len = f.path.getTotalLength(); } catch (e) { continue; }
+      for (let k = 0; k < Math.min(f.count, 6); k++) {
+        const circle = svgEl('circle', { r: 5, class: 'dot-item', opacity: 0 });
+        svg.append(circle);
+        dots.push({ circle, path: f.path, len, delay: k * 170 });
+      }
+    }
+    const DURATION = 900;
+    const t0 = performance.now();
+    (function tick(now) {
+      const t = now - t0;
+      let alive = false;
+      for (const d of dots) {
+        if (!d.path.isConnected) continue;
+        const p = (t - d.delay) / DURATION;
+        if (p >= 1) { d.circle.remove(); continue; }
+        alive = true;
+        if (p < 0) continue;
+        try {
+          const pt = d.path.getPointAtLength(d.len * p);
+          d.circle.setAttribute('cx', pt.x);
+          d.circle.setAttribute('cy', pt.y);
+          d.circle.setAttribute('opacity', 1);
+        } catch (e) { d.circle.remove(); }
+      }
+      if (alive) requestAnimationFrame(tick);
+    })(t0);
+  }
+
+  /* ---------- pointer interactions ---------- */
+  canvas.addEventListener('pointerdown', (ev) => {
+    const out = ev.target.closest('.port.out');
+    if (out) {
+      ev.preventDefault();
+      state.mode = { type: 'connect', from: out.dataset.node, port: out.dataset.port };
+      return;
+    }
+    const head = ev.target.closest('.node-head');
+    if (head && !ev.target.closest('button')) {
+      ev.preventDefault();
+      const div = head.parentElement;
+      const r = div.getBoundingClientRect();
+      state.mode = { type: 'move', id: div.dataset.id, dx: ev.clientX - r.left, dy: ev.clientY - r.top, sx: ev.clientX, sy: ev.clientY, moved: false };
+    }
+  });
+
+  window.addEventListener('pointermove', (ev) => {
+    const m = state.mode;
+    if (!m) return;
+    const cr = canvas.getBoundingClientRect();
+    if (m.type === 'move') {
+      if (Math.abs(ev.clientX - m.sx) + Math.abs(ev.clientY - m.sy) > 4) m.moved = true;
+      const n = node(m.id);
+      const div = canvas.querySelector(`.node[data-id="${m.id}"]`);
+      if (!n || !div) return;
+      n.x = clamp(ev.clientX - cr.left - m.dx, 0, Math.max(0, cr.width - div.offsetWidth));
+      n.y = clamp(ev.clientY - cr.top - m.dy, 0, Math.max(0, cr.height - div.offsetHeight));
+      div.style.left = n.x + 'px';
+      div.style.top = n.y + 'px';
+      drawEdges();
+    } else {
+      drawEdges();
+      const a = portPos(m.from, 'out', m.port, cr);
+      if (a) svg.append(svgEl('path', { d: curve(a, { x: ev.clientX - cr.left, y: ev.clientY - cr.top }), class: 'edge temp' }));
+    }
+  });
+
+  window.addEventListener('pointerup', (ev) => {
+    const m = state.mode;
+    state.mode = null;
+    if (!m) return;
+    if (m.type === 'move') {
+      // a press on the title bar without dragging selects the node for inspection
+      if (!m.moved) selectNode(m.id);
+      return;
+    }
+    const t = document.elementFromPoint(ev.clientX, ev.clientY);
+    const target = t && t.closest ? t.closest('.node') : null;
+    if (target) connect(m.from, m.port, target.dataset.id);
+    else drawEdges();
+  });
+
+  window.addEventListener('resize', () => drawEdges());
+
+  /* ---------- running and results ---------- */
+  function clearResults() {
+    resultsBox.replaceChildren();
+  }
+
+  function runWorkflow() {
+    const L = level();
+    if (state.wf.nodes.length === 1) {
+      showResults(null, { ok: false, notes: ['Add some nodes and connect them to the trigger first.'] });
+      return;
+    }
+    const res = NQ.run(state.wf, L.trigger.items);
+    state.result = res;
+    state.verdict = NQ.check(L, res);
+    state.explain = state.verdict.ok ? { key: 'explain:' + Date.now(), lines: NQ.explain(state.wf, res, L) } : null;
+    state.inspected = new Set();
+    drawEdges(true);
+    NQ.sfx(state.verdict.ok ? 'run' : 'bad');
+    if (state.verdict.ok && L.tier === 'arena' && !state.arenaDone) arenaWin(L);
+    else if (state.verdict.ok && L.kind === 'practice' && L.tier !== 'arena' && !state.solved.includes(L.id)) {
+      state.solved.push(L.id);
+      saveSolved();
+      NQ.sfx('win'); NQ.confetti(true);
+      renderLevelBar();
+    }
+    showResults(res, state.verdict);
+    renderInspector();
+    refreshCoach();
+  }
+
+  function sinkBox(title, items, render) {
+    return h('div', { class: 'sink' }, h('h4', {}, `${title} (${items.length})`),
+      items.length ? h('ul', {}, items.map((it) => h('li', {}, render(it)))) : h('div', { class: 'empty' }, 'Nothing arrived here.'));
+  }
+
+  function showResults(res, verdict) {
+    const L = level();
+    const next = LEVELS[state.index + 1];
+    const banner = h('div', { class: 'verdict ' + (verdict.ok ? 'win' : 'fail') },
+      h('h3', {}, verdict.ok ? '✅ It works!' : '❌ Not quite yet'),
+      verdict.ok
+        ? h('div', {}, L.kind === 'lesson' ? 'Your workflow does exactly what the goal asks. Nody explains what happened, then follow the steps on the left.' : 'Your workflow does exactly what the goal asks.')
+        : h('ul', {}, verdict.notes.map((n) => h('li', {}, n))),
+      res && res.warnings.length ? h('ul', { class: 'warn' }, res.warnings.map((w) => h('li', {}, '⚠ ' + w))) : null,
+      verdict.ok && L.tier === 'arena' && state.arenaResult
+        ? h('div', { class: 'arena-win' }, h('div', { class: 'big-stars' }, '★'.repeat(state.arenaResult.stars) + '☆'.repeat(3 - state.arenaResult.stars)),
+          h('div', {}, `Solved in ${fmt(state.arenaResult.secs)}${state.hintUsed ? ' (hint used, max 2 stars)' : ''}.`),
+          L.daily ? h('div', { class: 'muted' }, 'Come back tomorrow for a new daily challenge.')
+            : h('button', { type: 'button', class: 'run next', onclick: () => loadLevel(state.index) }, 'New random challenge →'))
+        : null,
+      verdict.ok && L.kind === 'practice' && L.tier !== 'arena' && next && !gate(next)
+        ? h('button', { type: 'button', class: 'run next', onclick: () => loadLevel(state.index + 1) }, 'Next level →')
+        : null,
+      verdict.ok && L.tier === 'master' && next && gate(next)
+        ? h('div', { class: 'arena-win' }, h('strong', {}, '🏆 Master Level cleared! '), 'The Arena and the Workshop are now unlocked.',
+          h('button', { type: 'button', class: 'run next', onclick: () => loadLevel(state.index + 1) }, 'Enter the Arena →'))
+        : null
+    );
+    const kids = [banner];
+    if (res) {
+      kids.push(h('div', { class: 'sinks' },
+        sinkBox('💬 Slack messages', res.slack, (s) => s.text),
+        sinkBox('📊 Google Sheets rows', res.sheets, (r) => Object.entries(r).map(([k, v]) => `${k}: ${v}`).join(', '))
+      ));
+    }
+    resultsBox.replaceChildren(...kids);
+  }
+
+  /* ---------- what Master sees when a player asks a question ---------- */
+  NQ.chatContext = function () {
+    const L = level();
+    const nodes = new Map(state.wf.nodes.map((n) => [n.id, n]));
+    const name = (n) => (n ? INFO[n.type].title : '?');
+    const ctx = {
+      area: L.kind === 'lesson' ? 'Academy lesson' : L.tier === 'master' ? 'Master level (puzzle)' : L.tier === 'arena' ? 'Arena challenge (puzzle)' : L.kind === 'workshop' ? 'Workshop' : 'Practice level (puzzle)',
+      title: L.title, story: L.story, goal: L.goal,
+    };
+    if (L.kind === 'workshop') return ctx;
+    ctx.incomingData = { from: L.trigger.label, items: L.trigger.items.slice(0, 6) };
+    ctx.nodesAvailable = (L.allowed || []).map((t) => INFO[t].title);
+    if (L.steps) {
+      const c = coachCtx();
+      const cur = L.steps.findIndex((s) => !s.done(c));
+      ctx.currentStep = cur >= 0 ? `Step ${cur + 1} of ${L.steps.length}: ${L.steps[cur].text}` : 'All steps done';
+    }
+    ctx.canvas = {
+      nodes: state.wf.nodes.map((n) => ({ node: name(n), settings: n.params })),
+      connections: state.wf.edges.map((e) => `${name(nodes.get(e.from))} (${e.port}) -> ${name(nodes.get(e.to))}`),
+    };
+    if (state.verdict) ctx.lastRun = state.verdict.ok ? 'Worked: the goal is met.' : { failed: true, notes: state.verdict.notes };
+    return ctx;
+  };
+
+  /* ---------- boot ---------- */
+  function loadLevel(i) {
+    state.index = i;
+    state.result = null;
+    state.explain = null;
+    state.warn = null;
+    state.verdict = null;
+    state.selectedId = null;
+    state.inspected = new Set();
+    state.acked = new Set();
+    state.quiz = { i: 0, feedback: null };
+    state.hintUsed = false; state.arenaResult = null;
+    stopArena();
+    const L = level();
+    if (L.tier === 'arena') NQ.regenArena(L);
+    const src = L.start
+      ? JSON.parse(JSON.stringify(L.start))
+      : { nodes: [{ id: 'trigger', type: 'trigger', x: 24, y: 170, params: {} }], edges: [] };
+    src.nodes.forEach((n) => { n.params = n.params || {}; });
+    state.wf = src;
+    state.seq = 1 + src.nodes.reduce((m, n) => {
+      const k = /^n(\d+)$/.exec(n.id);
+      return k ? Math.max(m, Number(k[1])) : m;
+    }, 0);
+
+    const conceptOnly = L.build === false;
+    boardEl.hidden = conceptOnly;
+    layoutEl.classList.toggle('concept-only', conceptOnly);
+
+    renderLevelBar();
+    renderBrief();
+    if (L.kind !== 'workshop') {
+      renderPalette();
+      renderCanvas();
+      renderInspector();
+    }
+    clearResults();
+    refreshCoach();
+    if (L.tier === 'arena') startArena();
+    window.scrollTo({ top: 0 });
+  }
+
+  function setupGlossary() {
+    const dlg = document.getElementById('glossary');
+    const list = document.getElementById('glossaryList');
+    list.replaceChildren(...NQ.GLOSSARY.map(([term, text]) => h('div', { class: 'term' }, h('dt', {}, term), h('dd', {}, text))));
+    document.getElementById('glossaryBtn').addEventListener('click', () => {
+      if (typeof dlg.showModal === 'function') dlg.showModal();
+      else dlg.setAttribute('open', 'open');
+    });
+    document.getElementById('glossaryClose').addEventListener('click', () => {
+      if (typeof dlg.close === 'function') dlg.close();
+      else dlg.removeAttribute('open');
+    });
+  }
+
+  canvas.addEventListener('click', (ev) => {
+    // clicking the body of a node (not a control) also inspects it
+    const nd = ev.target.closest('.node');
+    if (!nd || ev.target.closest('button, input, select, .port, .node-head')) return;
+    selectNode(nd.dataset.id);
+  });
+
+  document.getElementById('runBtn').addEventListener('click', runWorkflow);
+  document.getElementById('clearBtn').addEventListener('click', () => loadLevel(state.index));
+  document.getElementById('resetProgress').addEventListener('click', () => {
+    if (!window.confirm('Reset all progress?')) return;
+    state.solved = [];
+    saveSolved();
+    loadLevel(0);
+  });
+
+  setupGlossary();
+
+  /* ---------- voice toggle and full view ---------- */
+  const sfxBtn = document.getElementById('sfxBtn');
+  const paintSfx = () => { sfxBtn.textContent = NQ.sfxEnabled() ? '🎵 Sounds on' : '🔕 Sounds off'; };
+  sfxBtn.addEventListener('click', () => { NQ.setSfx(!NQ.sfxEnabled()); paintSfx(); NQ.sfx('pop'); });
+  paintSfx();
+  const muteBtn = document.getElementById('muteBtn');
+  const paintMute = () => { muteBtn.textContent = state.voiceOn ? '🔊 Voice on' : '🔇 Voice off'; };
+  state.voiceOn = false; if (NQ.isMuted()) NQ.setMuted(false); // autoplay only after the first click (browsers block it before)
+  muteBtn.addEventListener('click', () => {
+    state.voiceOn = !state.voiceOn;
+    NQ.setMuted(!state.voiceOn);
+    paintMute();
+    if (state.voiceOn) { state.lastSpoken = null; refreshCoach(); }
+  });
+  paintMute();
+
+  const fullBtn = document.getElementById('fullBtn');
+  // full view pins the header, so the pinned panels must start below it
+  const topBar = document.querySelector('.top');
+  function syncStickyTop() {
+    const pinned = document.body.classList.contains('full-view');
+    document.documentElement.style.setProperty('--head-h', topBar.offsetHeight + 'px');
+    document.documentElement.style.setProperty('--sticky-top', pinned ? topBar.offsetHeight + 'px' : '0px');
+  }
+  new ResizeObserver(syncStickyTop).observe(topBar);
+  function setFull(on) {
+    document.body.classList.toggle('full-view', on);
+    syncStickyTop();
+    fullBtn.textContent = on ? '⤢ Exit full view' : '⛶ Full view';
+    if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  fullBtn.addEventListener('click', () => setFull(!document.body.classList.contains('full-view')));
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && document.body.classList.contains('full-view')) setFull(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest && e.target.closest('input,textarea,select')) return;
+    if (e.key === 'f' || e.key === 'F') setFull(!document.body.classList.contains('full-view'));
+    if (e.key === 'Escape' && document.body.classList.contains('full-view')) setFull(false);
+  });
+  setupCert();
+  (function intro() {
+    const el = document.getElementById('intro');
+    const logo = el.querySelector('.big-logo');
+    if (logo) logo.replaceWith(NQ.nody('huge'));
+    let seen = false;
+    try { seen = sessionStorage.getItem('nq-intro') === '1'; } catch (e) { /* no storage */ }
+    if (seen) return;
+    el.hidden = false;
+    const go = () => { el.hidden = true; try { sessionStorage.setItem('nq-intro', '1'); } catch (e) { /* no storage */ } NQ.sfx('pop'); };
+    document.getElementById('introGo').addEventListener('click', go);
+    document.addEventListener('keydown', (e) => { if (!el.hidden && e.key === 'Enter') go(); });
+    const hasProgress = state.solved.length > 0;
+    if (hasProgress) document.getElementById('introGo').textContent = 'Continue';
+  })();
+  let start = 0;
+  while (start < LEVELS.length - 1 && isCore(LEVELS[start]) && state.solved.includes(LEVELS[start].id)) start++;
+  loadLevel(start);
+})();

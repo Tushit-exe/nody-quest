@@ -1,0 +1,99 @@
+# ⬡ Node Quest
+
+**Learn workflow automation by playing. Then build things people pay for.**
+
+Node Quest is a free browser game that teaches n8n-style automation (triggers, IF nodes, Edit Fields, expressions) with a friendly robot guide, then lets you ship real workflows. No sign-up, no build step, no dependencies. Open `index.html` and play.
+
+![Academy with Nody the guide](docs/academy.png)
+
+## What's inside
+
+| Part | What you do |
+| --- | --- |
+| **Academy** (8 lessons) | Nody walks you through every node. Each step is checked live against what you actually build, then you get a recap and a quiz. |
+| **Practice** (5 levels) | Puzzles with a goal and no hand-holding. A hint is available. |
+| **Master Level** (3 bosses) | Chained IFs, merged paths, stamped data. Triage Desk, VIP Treatment, Final Boss. |
+| **Arena** | A new **daily challenge** and endless **random challenges**. Random data, a timer, and 1 to 3 stars. |
+| **Workshop** | Real builds with a downloadable **n8n workflow (.json)**, a setup checklist and a "how to sell this" card. Lead Finder, AI Chatbot, Appointment Bot. |
+| **Certificate** | Clear every core level and download a certificate image. |
+
+Also: a glossary, a data inspector (see what went into and out of every node), sound effects, confetti, XP ranks, voice narration, and a full view mode (press **F**).
+
+![Master level](docs/master.png)
+![Arena](docs/arena.png)
+
+## Run it
+
+```
+git clone https://github.com/Tushit-exe/node-quest.git
+cd node-quest
+open index.html        # or just double-click it
+npm test               # 52 tests, Node 18+
+```
+
+It is built for laptops and desktops (you drag nodes on a canvas), so it shows a notice on small screens.
+
+## Voice narration (Google Gemini TTS)
+
+The game ships without audio files and falls back to your browser's built-in voice. For the real thing, generate natural Google voices once and commit them:
+
+```
+GEMINI_API_KEY=your_key node tools/generate-voice.js Kore
+```
+
+This writes `audio/<lesson>-<step>.wav` for every lesson step (Node 18+, resumable, skips existing files). The game then plays those files automatically and nobody needs a key to hear them. Pass another voice name to change the voice. If the model name changes, set `TTS_MODEL`.
+
+## Ask Master (AI helper) and putting the game online
+
+**Master** is a chat button in the bottom-right corner. Players ask about the lesson they're on or the workflow they built, and Master answers in plain words with the technical term in brackets. He refuses anything unrelated to the quest. On puzzle levels he gives hints, not full answers.
+
+It runs on Google Gemini through a tiny server function (`api/ask.js`), so your API key is never sent to players' browsers. That's why Master only works once the site is online, not when you open `index.html` from your computer.
+
+### Go live at nodyquest.tushitaudi.com (Vercel, free)
+
+1. **Put the code on GitHub** (if it isn't already): create a repository and push this folder.
+2. **Make a Gemini key** at <https://aistudio.google.com/apikey>. In Google AI Studio, set a monthly spending cap so a busy day can't surprise you.
+3. **Create a free Vercel account** at <https://vercel.com> and sign in with GitHub.
+4. **Import the project**: *Add New → Project*, pick the repository, leave every build setting empty (it's a plain static site) and press *Deploy*.
+5. **Add the key**: *Project → Settings → Environment Variables* and add
+   - `GEMINI_API_KEY` = your key
+   - (optional) `GEMINI_MODEL` if you want a different model than `gemini-3.8-flash`
+
+   Then go to *Deployments* and press *Redeploy* so the key is picked up.
+6. **Add the subdomain**: *Project → Settings → Domains*, type `nodyquest.tushitaudi.com` and press *Add*. Vercel shows a **CNAME** record.
+7. **Add that record where tushitaudi.com's DNS lives** (the company you bought the domain from, or Cloudflare if you use it):
+   - Type `CNAME`
+   - Name `nodyquest`
+   - Value: the target Vercel shows (usually `cname.vercel-dns.com`)
+
+   It usually works within minutes, sometimes up to a few hours. Vercel adds HTTPS by itself.
+
+Your main site on tushitaudi.com is not affected; only the `nodyquest` subdomain points to Vercel.
+
+If you ever serve the game from another address, add it to `ALLOWED_ORIGINS` (comma-separated) in Vercel, because Master refuses questions coming from other websites. Each visitor can ask about 20 questions per 10 minutes.
+
+## Workshop honesty
+
+The Workshop workflows are written to the n8n import format and checked for structure by the test suite, but import them into a real n8n and run them once before selling anything. Node versions and model names change over time; the checklists say where to look.
+
+## How it works
+
+- `js/engine.js` runs a workflow graph (topological order, cycle detection, per-node input/output capture) and checks results by behaviour, not by matching one fixed solution.
+- `js/lessons.js`, `js/levels.js`, `js/master.js` are data: story, goal, live step checks, reference solution.
+- `js/arena.js` generates seeded challenges and computes the expected answer by running a reference workflow, so every challenge is solvable (the tests try 1,200 of them).
+- `js/workshop.js` builds the n8n JSON.
+- `js/app.js`, `js/fx.js`, `js/voice.js` are the UI, sounds/confetti/mascot, and narration.
+- `js/ask.js` is the Ask Master chat; `api/ask.js` is the server function that holds the Gemini key and Master's rules.
+
+Vanilla HTML, CSS and JavaScript. No framework.
+
+## Roadmap
+
+- Switch, Merge, Schedule and HTTP nodes
+- "Fix it" and "Predict the output" puzzles
+- More Workshop builds (review responder, content autopilot)
+- Hindi and Kannada narration
+
+## Licence
+
+MIT. Unofficial fan project, not affiliated with n8n, Slack or Google.

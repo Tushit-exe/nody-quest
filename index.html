@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Node Quest - learn workflow automation by playing</title>
+  <meta name="description" content="A free puzzle game that teaches n8n-style workflow automation: triggers, IF nodes, expressions and more.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="desktopOnly" class="desktop-only"><div><div class="big-logo">&#11041;</div><h1>Node Quest</h1><p>This game is built for a laptop or desktop screen, because you drag nodes on a big canvas.</p><p class="muted">Please open it on a computer.</p></div></div>
+  <div id="intro" class="intro" hidden>
+    <div class="intro-card">
+      <div class="big-logo">&#11041;</div>
+      <h1>Node Quest</h1>
+      <p class="tag">Learn workflow automation by playing. Then build things people pay for.</p>
+      <ul class="intro-list">
+        <li><b>Academy</b> Nody walks you through every node, step by step.</li>
+        <li><b>Practice &amp; Master</b> Solve puzzles on your own. Beat the boss levels.</li>
+        <li><b>Arena</b> Random challenges, a timer and stars. New daily challenge.</li>
+        <li><b>Workshop</b> Download real n8n workflows you can sell.</li>
+      </ul>
+      <div class="intro-actions"><button id="introGo" class="run big" type="button">Start</button></div>
+      <p class="muted small">Free and open source. Tip: press F for full view.</p>
+    </div>
+  </div>
+  <header class="top">
+    <div class="brand"><span class="logo">&#11041;</span> Node Quest <small>learn workflow automation by playing</small></div>
+    <nav id="levels" aria-label="Levels"></nav>
+    <div id="rank" class="rank" title="Your progress"></div>
+    <button id="sfxBtn" class="ghost" type="button" title="Sound effects">🎵 Sounds</button>
+    <button id="muteBtn" class="ghost" type="button" title="Toggle voice">🔊 Voice</button>
+    <button id="fullBtn" class="ghost" type="button" title="Full view (F)">⛶ Full view</button>
+    <button id="certBtn" class="ghost cert-btn" type="button" hidden>🎓 Certificate</button>
+    <button id="glossaryBtn" class="ghost" type="button">📖 Glossary</button>
+    <button id="resetProgress" class="ghost" type="button">Reset progress</button>
+  </header>
+
+  <main class="layout">
+    <aside id="brief" class="brief"></aside>
+
+    <section class="board">
+      <div class="toolbar">
+        <div id="palette" class="palette"></div>
+        <div class="actions">
+          <button id="clearBtn" class="ghost" type="button">Clear canvas</button>
+          <button id="runBtn" class="run" type="button">&#9654; Run workflow</button>
+        </div>
+      </div>
+      <div id="canvas" class="canvas"></div>
+      <p class="tip">Add nodes with the buttons above. Drag from a node's right-hand dot onto another node to connect them. Click a line to delete it. Click a node's title bar to inspect its data.</p>
+      <div id="inspector" class="inspector"></div>
+      <div id="results" class="results"></div>
+    </section>
+  </main>
+
+  <dialog id="certDialog" class="glossary cert">
+    <h2>🎓 Your certificate</h2>
+    <p class="muted">Type your name, then download it as an image to share on LinkedIn or put in your portfolio.</p>
+    <input id="certName" type="text" maxlength="40" placeholder="Your name" aria-label="Your name">
+    <canvas id="certCanvas" width="1200" height="780"></canvas>
+    <div class="dl-row"><button id="certSave" class="run" type="button">⬇ Download PNG</button><button id="certClose" class="ghost" type="button">Close</button></div>
+  </dialog>
+
+  <dialog id="glossary" class="glossary">
+    <h2>📖 Glossary</h2>
+    <p class="muted">The words you will meet while building workflows.</p>
+    <dl id="glossaryList"></dl>
+    <button id="glossaryClose" class="run" type="button">Close</button>
+  </dialog>
+
+  <footer>Unofficial fan project. Not affiliated with n8n, Slack or Google.</footer>
+
+  <script src="js/engine.js"></script>
+  <script src="js/info.js"></script>
+  <script src="js/lessons.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/master.js"></script>
+  <script src="js/arena.js"></script>
+  <script src="js/workshop.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/ask.js"></script>
+</body>
+</html>
