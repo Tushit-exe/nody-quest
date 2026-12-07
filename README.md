@@ -2,7 +2,9 @@
 
 **Learn workflow automation by playing. Then build things people pay for.**
 
-Node Quest is a free browser game that teaches n8n-style automation (triggers, IF nodes, Edit Fields, expressions) with a friendly robot guide, then lets you ship real workflows. No sign-up, no build step, no dependencies. Open `index.html` and play.
+### ▶ [Play it free at nodyquest.tushitaudi.com](https://nodyquest.tushitaudi.com)
+
+Node Quest is a free browser game that teaches n8n-style automation from zero: triggers, IF nodes and expressions, then calling APIs with keys, AI agents, and real money-making builds like a lead finder and a WhatsApp bot. Nody the robot walks you through every step, an AI helper called Master answers questions, and a checker reviews the workflows you build in real n8n. No sign-up, no build step, no dependencies.
 
 ![Academy with Nody the guide](docs/academy.png)
 
@@ -25,6 +27,19 @@ Node Quest is a free browser game that teaches n8n-style automation (triggers, I
 
 Also: a glossary, a data inspector (see what went into and out of every node), sound effects, confetti, XP ranks, voice narration, and a full view mode (press **F**).
 
+### AI Agents: the AI only knows what you tell it
+![An AI Agent lesson: Nody explains the run, and the inspector shows what the AI read and answered](docs/ai-agents.png)
+
+### Real builds to sell, ready to import into n8n
+![The AI Review Replies Workshop build with download, picture guide and checker buttons](docs/workshop.png)
+
+### Check the workflow you built in real n8n
+![The workflow checker flagging placeholders and missing accounts](docs/checker.png)
+
+### A picture guide for importing and exporting
+![The n8n picture guide](docs/guide.png)
+
+### Master Level and Arena
 ![Master level](docs/master.png)
 ![Arena](docs/arena.png)
 
