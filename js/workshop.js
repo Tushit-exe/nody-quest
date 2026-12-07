@@ -280,6 +280,58 @@
     };
   }
 
+  /* ---------- 7. AI Review Replies ---------- */
+  function reviewReplies() {
+    const form = 'Paste a new review', agent = 'Draft the reply', model = 'Google Gemini Chat Model', save = 'Save draft for approval';
+    const f = (k) => `$('${form}').item.json.${k}`;
+    return {
+      name: 'Node Quest - AI Review Replies',
+      nodes: [
+        node(1, form, 'n8n-nodes-base.formTrigger', 2.2, [0, 0], {
+          formTitle: 'New Google review',
+          formDescription: 'Paste a review and get a reply draft in the sheet.',
+          formFields: { values: [
+            { fieldLabel: 'name', placeholder: 'Customer name', requiredField: true },
+            { fieldLabel: 'stars', fieldType: 'number', placeholder: '1 to 5' },
+            { fieldLabel: 'review', fieldType: 'textarea', requiredField: true },
+          ] },
+          options: {},
+        }, { webhookId: uid(905) }),
+        node(2, agent, '@n8n/n8n-nodes-langchain.agent', 1.7, [260, 0], {
+          promptType: 'define',
+          text: '={{ $json.name }} gave {{ $json.stars }} stars and wrote: {{ $json.review }}',
+          options: { systemMessage: 'You reply to Google reviews for PASTE_BUSINESS_NAME. Write 2 or 3 warm, natural sentences. Use the customer\'s first name. Thank happy customers and mention something specific they liked. Apologise sincerely to unhappy customers and invite them to call PASTE_PHONE so you can make it right. Never offer refunds or discounts. Never argue. Sign as Team PASTE_BUSINESS_NAME.' },
+        }),
+        node(3, model, '@n8n/n8n-nodes-langchain.lmChatGoogleGemini', 1, [200, 240], { options: {} }),
+        node(4, save, 'n8n-nodes-base.googleSheets', 4.5, [560, 0], {
+          operation: 'append',
+          documentId: { __rl: true, value: 'PASTE_YOUR_GOOGLE_SHEET_URL_HERE', mode: 'url' },
+          sheetName: { __rl: true, value: 'Sheet1', mode: 'name' },
+          columns: {
+            mappingMode: 'defineBelow',
+            value: {
+              name: `={{ ${f('name')} }}`,
+              stars: `={{ ${f('stars')} }}`,
+              review: `={{ ${f('review')} }}`,
+              draft_reply: '={{ $json.output }}',
+              approved: 'no',
+            },
+            matchingColumns: [],
+            schema: [],
+          },
+          options: {},
+        }),
+      ],
+      connections: {
+        [form]: { main: [[link(agent)]] },
+        [model]: { ai_languageModel: [[link(agent, 'ai_languageModel')]] },
+        [agent]: { main: [[link(save)]] },
+      },
+      pinData: {},
+      settings: { executionOrder: 'v1' },
+    };
+  }
+
   const WORKSHOPS = [
     {
       id: 'w1-lead-finder',
@@ -437,6 +489,32 @@
         honest: 'It is only as good as the form feeding it. Test with the real form, and check spam folders on day one.',
       },
       build: leadAlert,
+    },
+    {
+      id: 'w7-review-replies',
+      title: 'AI Review Replies',
+      tier: 'workshop',
+      icon: '⭐',
+      pitch: 'Paste a new Google review into a simple form, and a warm, personal reply draft lands in a Google Sheet for the owner to approve and post.',
+      who: 'Cafés, restaurants, clinics, salons, hotels: any business with Google reviews it never has time to answer.',
+      flow: ['📝 Paste a review into the form', '🤖 AI drafts a reply (Gemini)', '📊 Draft saved to Google Sheets', '👀 Owner approves and posts'],
+      free: 'Google Gemini has a free tier through Google AI Studio. Google Sheets and n8n self-hosted are free.',
+      setup: [
+        'Import the JSON into n8n.',
+        'Get a free key at Google AI Studio and create a Google Gemini credential in the Gemini node. If the model shows an error, pick any current Flash model.',
+        'Open "Draft the reply" and replace PASTE_BUSINESS_NAME (twice) and PASTE_PHONE in the system message. Add a line about the business\'s tone if it has one.',
+        'Make a Google Sheet with row 1: name, stars, review, draft_reply, approved. Connect Google Sheets and paste the sheet URL.',
+        'Open the Form Trigger, click Test step, and paste one happy and one angry real review. Read both drafts in the sheet and adjust the system message until they sound like the owner.',
+        'Activate the workflow and give the owner the form\'s Production URL (bookmark it on their phone).',
+      ],
+      sell: {
+        offer: 'Every Google review answered within a day, in the owner\'s voice, without them writing a word.',
+        buyers: 'Cafés, restaurants, clinics, salons and hotels with lots of reviews and few replies.',
+        pitch: 'Hi! I saw you have great reviews on Google, but many have no reply yet. Replies help new customers trust you. I can set up a tool that drafts a personal reply to each review for you to approve in one tap. Want to see drafts for your last 5 reviews, free?',
+        pricing: 'A small setup fee plus a monthly fee. Or offer it as part of a social media or Google profile package.',
+        honest: 'This version needs someone to paste reviews in. Fetching reviews automatically needs the Google Business Profile API, which requires Google\'s approval. Always let the owner approve replies, and never let the AI promise refunds.',
+      },
+      build: reviewReplies,
     },
   ];
   WORKSHOPS.forEach((w) => { w.kind = 'workshop'; w.build_ = w.build; delete w.build; w.workflow = w.build_; delete w.build_; });

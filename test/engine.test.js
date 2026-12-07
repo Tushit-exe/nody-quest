@@ -2,18 +2,22 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const NQ = require('../js/engine.js');
 require('../js/mockapi.js');
+require('../js/mockai.js');
 require('../js/info.js');
 require('../js/lessons.js');
 const LEVELS = require('../js/levels.js');
 require('../js/master.js');
 require('../js/pro.js');
+require('../js/skills.js');
+require('../js/ai.js');
 require('../js/arena.js');
 require('../js/workshop.js');
+require('../js/checker.js');
 
 const build = (level) => {
   const src = level.solution || level.start;
   return {
-    nodes: src.nodes.map((n) => ({ params: {}, x: 0, y: 0, ...n })),
+    nodes: src.nodes.map((n) => ({ x: 0, y: 0, ...n, params: { ...(n.params || {}) } })), // own copy: tests may edit it
     edges: src.edges,
   };
 };
@@ -33,8 +37,10 @@ const ctx = (level, wf, { done }) => {
   };
 };
 
-test('there are 8 Academy lessons followed by the practice levels, plus 6 n8n Pro lessons', () => {
-  assert.equal(LEVELS.filter((l) => l.kind === 'lesson' && l.tier !== 'pro').length, 8);
+test('there are 8 Academy lessons followed by the practice levels, plus the Pro, Skills and AI tracks', () => {
+  assert.equal(LEVELS.filter((l) => l.kind === 'lesson' && !l.tier).length, 8);
+  assert.equal(LEVELS.filter((l) => l.tier === 'skills').length, 7);
+  assert.equal(LEVELS.filter((l) => l.tier === 'ai').length, 3);
   assert.equal(LEVELS.filter((l) => l.tier === 'pro').length, 6);
   assert.ok(LEVELS.filter((l) => l.kind === 'practice').length >= 4);
   assert.equal(LEVELS[0].kind, 'lesson');
@@ -367,5 +373,144 @@ test('exported workflows never contain a real-looking API key', () => {
   for (const w of LEVELS.filter((l) => l.kind === 'workshop')) {
     const json = JSON.stringify(w.workflow());
     assert.doesNotMatch(json, /AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,}|EAA[A-Za-z0-9]{20,}/, w.id);
+  }
+});
+
+
+/* ---------- real n8n expressions ---------- */
+test('real n8n expressions work the same as the game shortcut', () => {
+  const item = { name: 'Asha', 'first name': 'A' };
+  assert.equal(NQ.fill('Hi {{name}}', item), 'Hi Asha');
+  assert.equal(NQ.fill('Hi {{ $json.name }}', item), 'Hi Asha');
+  assert.equal(NQ.fill('Hi {{$json["first name"]}}', item), 'Hi A');
+  assert.equal(NQ.toReal('Saved {{name}} as {{ contact_id }}'), 'Saved {{ $json.name }} as {{ $json.contact_id }}');
+  assert.equal(NQ.toGame('To {{ $json.from }}'), 'To {{from}}');
+});
+
+test('lesson steps accept the real n8n form of an expression', () => {
+  const level = LEVELS.find((l) => l.id === 'p6-whatsapp-bot');
+  const wf = build(level);
+  wf.nodes.filter((n) => n.type === 'whatsapp').forEach((n) => { n.params.to = '{{ $json.from }}'; n.params.message = NQ.toReal(n.params.message); });
+  assert.equal(NQ.check(level, NQ.run(wf, level.trigger.items)).ok, true);
+  const c = ctx(level, wf, { done: true });
+  assert.equal(level.steps.every((s) => s.done(c)), true);
+});
+
+/* ---------- More Skills: Switch, Merge, puzzles ---------- */
+const sw = (params) => ({
+  nodes: [{ id: 'trigger', type: 'trigger', params: {} }, { id: 's', type: 'switch', params }],
+  edges: [{ from: 'trigger', port: 'out', to: 's' }],
+});
+test('Switch sends each item down the first matching rule, ignoring capitals, and the rest to fallback', () => {
+  const r = NQ.run(sw({ field: 'city', v1: 'Pune', v2: 'hubli', v3: '' }), [{ id: 1, city: 'pune' }, { id: 2, city: 'Hubli' }, { id: 3, city: 'Goa' }]);
+  assert.deepEqual(r.nodeIO.s.out.r1.map((i) => i.id), [1]);
+  assert.deepEqual(r.nodeIO.s.out.r2.map((i) => i.id), [2]);
+  assert.deepEqual(r.nodeIO.s.out.fallback.map((i) => i.id), [3]);
+  assert.match(NQ.run(sw({ field: '', v1: 'x' }), [{ id: 1 }]).errors[0], /field/);
+  assert.match(NQ.run(sw({ field: 'city', v1: '', v2: '', v3: '' }), [{ id: 1 }]).errors[0], /rule/);
+});
+
+test('Merge joins two roads into one list', () => {
+  const level = LEVELS.find((l) => l.id === 'k2-merge');
+  const r = NQ.run(build(level), level.trigger.items);
+  const merge = build(level).nodes.find((n) => n.type === 'merge').id;
+  assert.equal(r.nodeIO[merge].out.out.length, 5);
+});
+
+test('Fix-it puzzles start broken and the fix works', () => {
+  for (const level of LEVELS.filter((l) => l.puzzle === 'fix')) {
+    assert.equal(NQ.check(level, NQ.run(startWf(level), level.trigger.items)).ok, false, level.id);
+    assert.equal(NQ.check(level, NQ.run(build({ solution: level.solution }), level.trigger.items)).ok, true, level.id);
+  }
+});
+
+test('Predict puzzles: the right answer is what really happens when it runs', () => {
+  const counts = { 'k5-predict-if': (r) => String(r.slack.length), 'k6-predict-switch': (r) => String(r.sheets.length), 'k7-predict-ai': (r) => r.ai[0].output };
+  for (const level of LEVELS.filter((l) => l.puzzle === 'predict')) {
+    const r = NQ.run(startWf(level), level.trigger.items);
+    assert.equal(level.predict.options[level.predict.answer], counts[level.id](r), level.id);
+    assert.ok(level.predict.explain.length > 40);
+  }
+});
+
+/* ---------- AI Agents ---------- */
+const aiRun = (system, prompt, items) => NQ.run({
+  nodes: [{ id: 'trigger', type: 'trigger', params: {} }, { id: 'a', type: 'ai', params: { system, prompt } }],
+  edges: [{ from: 'trigger', port: 'out', to: 'a' }],
+}, items);
+
+test('the AI only sees what is in the prompt', () => {
+  const items = [{ id: 1, review: 'Terrible and cold' }, { id: 2, review: 'Loved it' }];
+  const good = aiRun('Classify the review as positive or negative.', '{{review}}', items);
+  assert.deepEqual(good.nodeIO.a.out.out.map((i) => i.output), ['negative', 'positive']);
+  const blind = aiRun('Classify the review as positive or negative.', 'Classify this review', items);
+  assert.equal(blind.ai.every((a) => a.blind), true);
+  assert.match(aiRun('', '{{review}}', items).errors[0], /instructions/);
+  assert.match(aiRun('Classify positive or negative', '', items).errors[0], /prompt/);
+});
+
+test('without a "not sure" rule the AI makes things up; with it, it stays honest', () => {
+  const facts = 'Answer using only these facts. Cleaning costs 500.';
+  const q = [{ id: 1, text: 'How much is cleaning?' }, { id: 2, text: 'Do you do braces?' }];
+  const loose = aiRun(facts, '{{text}}', q);
+  assert.match(loose.ai[0].output, /500/);
+  assert.equal(loose.ai[1].madeUp, true);
+  const honest = aiRun(facts + ' If it is not in the facts, say you are not sure.', '{{text}}', q);
+  assert.equal(honest.ai[1].madeUp, false);
+  assert.match(honest.ai[1].output, /not sure/);
+});
+
+test('AI review replies use the name from the prompt and the sign-off from the instructions', () => {
+  const r = aiRun('Reply to this review. Sign as Team Cafe.', '{{name}} wrote: {{review}}', [{ id: 1, name: 'Ravi', review: 'Rude staff, dirty table' }]);
+  assert.match(r.ai[0].output, /^Dear Ravi, .*sorry.* - Team Cafe$/);
+  const noName = aiRun('Reply to this review.', '{{review}}', [{ id: 1, name: 'Ravi', review: 'Great food' }]);
+  assert.doesNotMatch(noName.ai[0].output, /Ravi/);
+});
+
+/* ---------- Check my n8n workflow ---------- */
+const W1 = () => LEVELS.find((l) => l.id === 'w6-lead-alert').workflow();
+test('checker: bad JSON and empty input get a friendly answer', () => {
+  assert.equal(NQ.checkN8n('').verdict, 'empty');
+  assert.match(NQ.checkN8n('{nodes: oops').findings[0].text, /not valid workflow JSON/);
+  assert.match(NQ.checkN8n('{"a":1}').findings[0].text, /no "nodes"/);
+});
+
+test('checker: a fresh download is flagged for placeholders and accounts, then passes once set up', () => {
+  const raw = NQ.checkN8n(JSON.stringify(W1()));
+  assert.equal(raw.verdict, 'bad');
+  assert.equal(raw.build, 'w6-lead-alert');
+  assert.ok(raw.findings.some((f) => f.level === 'bad' && /PASTE_THE_OWNER_EMAIL/.test(f.text)));
+  assert.ok(raw.findings.some((f) => f.level === 'warn' && /needs an account/.test(f.text)));
+  const wf = W1();
+  for (const n of wf.nodes) {
+    if (n.type.endsWith('googleSheets')) { n.parameters.documentId.value = 'https://docs.google.com/spreadsheets/d/abc'; n.credentials = { googleSheetsOAuth2Api: { id: '1', name: 'Sheets' } }; }
+    if (n.type.endsWith('gmail')) { n.parameters.sendTo = 'owner@example.com'; n.credentials = { gmailOAuth2: { id: '2', name: 'Gmail' } }; }
+  }
+  const fixed = NQ.checkN8n(JSON.stringify(wf));
+  assert.equal(fixed.verdict, 'good', JSON.stringify(fixed.findings.filter((f) => f.level !== 'good')));
+});
+
+test('checker: catches game shortcuts, fixed-mode braces, typed-in keys and loose nodes', () => {
+  const wf = {
+    nodes: [
+      { name: 'Start', type: 'n8n-nodes-base.scheduleTrigger', parameters: {} },
+      { name: 'Call API', type: 'n8n-nodes-base.httpRequest', parameters: { url: '=https://x.example/?q={{city}}', headerParameters: { parameters: [{ name: 'X-Goog-Api-Key', value: 'AIzaSyA1234567890abcdefghijklmnopqrstu' }] } } },
+      { name: 'Say hi', type: 'n8n-nodes-base.slack', parameters: { text: 'Hi {{ $json.name }}' }, credentials: { slackApi: { id: '1', name: 'S' } } },
+      { name: 'Lonely', type: 'n8n-nodes-base.set', parameters: {} },
+    ],
+    connections: { Start: { main: [[{ node: 'Call API', type: 'main', index: 0 }]] }, 'Call API': { main: [[{ node: 'Say hi', type: 'main', index: 0 }]] } },
+  };
+  const t = NQ.checkN8n(JSON.stringify(wf)).findings.map((f) => f.level + ': ' + f.text).join('\n');
+  assert.match(t, /bad: .*game shortcut \{\{city\}\}.*\{\{ \$json\.city \}\}/);
+  assert.match(t, /warn: .*Fixed mode/);
+  assert.match(t, /bad: .*Google API key typed straight into/);
+  assert.match(t, /warn: "Lonely" has nothing connected before it/);
+});
+
+test('checker: no Workshop build triggers false alarms about wiring, expressions or keys', () => {
+  for (const w of LEVELS.filter((l) => l.kind === 'workshop')) {
+    const f = NQ.checkN8n(JSON.stringify(w.workflow())).findings;
+    assert.equal(NQ.checkN8n(JSON.stringify(w.workflow())).build, w.id, `${w.id} detected`);
+    for (const x of f) assert.doesNotMatch(x.text, /connected before|Fixed mode|game shortcut|typed straight|does not exist|no trigger/i, `${w.id}: ${x.text}`);
   }
 });

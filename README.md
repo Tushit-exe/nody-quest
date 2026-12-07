@@ -14,8 +14,12 @@ Node Quest is a free browser game that teaches n8n-style automation (triggers, I
 | **Practice** (5 levels) | Puzzles with a goal and no hand-holding. A hint is available. |
 | **Master Level** (3 bosses) | Chained IFs, merged paths, stamped data. Triage Desk, VIP Treatment, Final Boss. |
 | **n8n Pro** (6 lessons) | Unlocks after the Academy. Talk to other apps with the **HTTP Request** node against a pretend API (`api.nodyquest.test`): GET and POST, URLs and query parameters, status codes (200, 201, 400, 401, 404, 405) and **API keys**. Then build two things you can sell: a **Lead Finder** (businesses with no website) and a **WhatsApp auto-reply bot**. Each lesson shows the matching settings in real n8n and links to the real workflow. |
+| **More Skills** (7 levels) | The **Switch** and **Merge** nodes, then puzzles that build real habits: **🔧 Fix it** (debug a broken workflow from its error messages) and **🔮 Predict the output** (read a workflow and call the result before it runs). |
+| **AI Agents** (3 lessons) | The **AI Agent** node with a pretend, predictable AI: instructions vs prompt, putting the item's data in the prompt, stopping **hallucinations** with facts plus "say you are not sure", and an **AI review-reply** build with a human approving drafts. |
 | **Arena** | A new **daily challenge** and endless **random challenges**. Random data, a timer, and 1 to 3 stars. |
-| **Workshop** | Real builds with a downloadable **n8n workflow (.json)**, a setup checklist and a "how to sell this" card. Lead Finder, AI Chatbot, Appointment Bot, WhatsApp Auto-Reply Bot, Google Places Lead Finder, Instant New-Lead Alert. |
+| **Workshop** | Real builds with a downloadable **n8n workflow (.json)**, a setup checklist and a "how to sell this" card. Lead Finder, AI Chatbot, Appointment Bot, WhatsApp Auto-Reply Bot, Google Places Lead Finder, Instant New-Lead Alert, AI Review Replies. Each page has **✅ Check my n8n version**. |
+| **✅ Check my workflow** | Paste a workflow copied or exported from real n8n. Nody checks the wiring, triggers, leftover `PASTE_` placeholders, missing accounts, keys typed into fields, Fixed-mode `{{ }}` and game-style expressions, then offers to ask Master how to fix them. Runs in the browser; nothing is uploaded. |
+| **{ } n8n syntax** | Shows every expression the real n8n way, `{{ $json.name }}`, or the short game way, `{{name}}`. Both work when you type them. On by default in the advanced tracks. |
 | **📸 n8n guide** | A picture guide (simplified drawings of the n8n editor) for importing a workflow (paste or Import from File, credentials, placeholders, Execute, Activate) and exporting one (Download, copy nodes, what a file does not contain). Every picture has an "Ask Master about this step" button. |
 | **Certificate** | Clear every core level and download a certificate image. |
 
@@ -30,7 +34,7 @@ Also: a glossary, a data inspector (see what went into and out of every node), s
 git clone https://github.com/Tushit-exe/node-quest.git
 cd node-quest
 open index.html        # or just double-click it
-npm test               # 77 tests, Node 18+
+npm test               # 105 tests, Node 18+
 ```
 
 It is built for laptops and desktops (you drag nodes on a canvas), so it shows a notice on small screens.
@@ -84,6 +88,10 @@ Master is set up to run on Gemini's **free tier**, with no billing:
 
 Free-tier requests may be used by Google to improve its products, so the chat panel only sends the lesson and the workflow on the canvas, never anything personal.
 
+## Analytics
+
+Each level has its own address (`/play/<level-id>`, rewritten to the game by `vercel.json`), so Vercel Web Analytics shows how many people reach each level: where learners drop off. It uses no cookies and collects no personal data. Turn it on once in the Vercel dashboard: project **node-quest** > **Analytics** > **Enable**. The script tag is already in `index.html`.
+
 ## Workshop honesty
 
 The Workshop workflows are written to the n8n import format and checked for structure by the test suite, but import them into a real n8n and run them once before selling anything. Node versions and model names change over time; the checklists say where to look.
@@ -93,6 +101,8 @@ The Workshop workflows are written to the n8n import format and checked for stru
 - `js/engine.js` runs a workflow graph (topological order, cycle detection, per-node input/output capture) and checks results by behaviour, not by matching one fixed solution.
 - `js/lessons.js`, `js/levels.js`, `js/master.js` are data: story, goal, live step checks, reference solution.
 - `js/arena.js` generates seeded challenges and computes the expected answer by running a reference workflow, so every challenge is solvable (the tests try 1,200 of them).
+- `js/mockai.js` is the pretend AI: it only sees the prompt, and makes things up when facts and a "not sure" rule are missing, like real AI. `js/skills.js` and `js/ai.js` hold the More Skills and AI Agents tracks.
+- `js/checker.js` reviews workflows pasted from real n8n.
 - `js/mockapi.js` is the pretend API the HTTP Request node talks to (no real internet), with real status codes; `js/pro.js` holds the n8n Pro lessons.
 - `js/workshop.js` builds the n8n JSON; `js/guide.js` draws the import and export picture guide as inline SVG.
 - `js/app.js`, `js/fx.js`, `js/voice.js` are the UI, sounds/confetti/mascot, and narration.
@@ -102,9 +112,9 @@ Vanilla HTML, CSS and JavaScript. No framework.
 
 ## Roadmap
 
-- Switch, Merge and Schedule nodes
-- "Fix it" and "Predict the output" puzzles
-- More Workshop builds (review responder, content autopilot)
+- Loop Over Items, Code and error-workflow lessons
+- Real n8n screenshots in the picture guide
+- More Workshop builds (content autopilot, invoice reminders)
 - Hindi and Kannada narration
 
 ## Licence

@@ -16,7 +16,8 @@
       const n = c.wf.nodes.find((x) => x.type === t);
       return n ? n.params[k] : undefined;
     },
-    text: (c, t, k) => String(H.param(c, t, k) ?? '').trim(),
+    // expressions are compared the game's way, so {{ $json.name }} counts the same as {{name}}
+    text: (c, t, k) => (NQ.toGame ? NQ.toGame(H.param(c, t, k)) : String(H.param(c, t, k) ?? '')).trim(),
     ran: (c) => !!c.result && c.result.errors.length === 0,
     inspected: (c, t) => [...c.inspected].some((id) => { const n = by(c, id); return n && n.type === t; }),
   };

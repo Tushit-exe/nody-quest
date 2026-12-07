@@ -15,8 +15,12 @@
     sheets: {},
     http: { method: '', url: '', key: '' },
     whatsapp: { to: '', message: '' },
+    switch: { field: '', v1: '', v2: '', v3: '' },
+    merge: {},
+    ai: { system: '', prompt: '' },
   };
-  const OUT_PORTS = { trigger: ['out'], if: ['true', 'false'], set: ['out'], slack: [], sheets: [], http: ['out'], whatsapp: [] };
+  const OUT_PORTS = { trigger: ['out'], if: ['true', 'false'], set: ['out'], slack: [], sheets: [], http: ['out'], whatsapp: [], switch: NQ.SWITCH_PORTS, merge: ['out'], ai: ['out'] };
+  const EXTRA_TIERS = ['pro', 'ai', 'skills'];
 
   const canvas = document.getElementById('canvas');
   const resultsBox = document.getElementById('results');
@@ -67,32 +71,39 @@
   }
   // **bold** and `code` inside lesson text
   function rich(str) {
-    return String(str).split(/(\*\*[^*]+\*\*|`[^`]+`)/).filter(Boolean).map((part) => {
+    return sx(str).split(/(\*\*[^*]+\*\*|`[^`]+`)/).filter(Boolean).map((part) => {
       if (part.startsWith('**')) return h('strong', {}, part.slice(2, -2));
       if (part.startsWith('`')) return h('code', {}, part.slice(1, -1));
       return part;
     });
   }
 
+  /* ---------- expressions: the game's {{name}} or real n8n's {{ $json.name }} ---------- */
+  const SYNTAX_KEY = 'nodequest-syntax';
+  const savedSyntax = () => { try { return localStorage.getItem(SYNTAX_KEY); } catch (e) { return null; } };
+  // real n8n syntax is the default in the advanced tracks, until the player picks one
+  const realMode = () => (savedSyntax() ? savedSyntax() === 'real' : !!(LEVELS[state.index] && EXTRA_TIERS.includes(LEVELS[state.index].tier)));
+  function sx(str) { return realMode() ? NQ.toReal(String(str)) : String(str); }
+
   /* ---------- level bar ---------- */
-  const tierOf = (L) => (L.tier === 'pro' ? 'pro' : L.kind === 'lesson' ? 'lesson' : L.kind === 'workshop' ? 'workshop' : (L.tier || 'practice'));
+  const tierOf = (L) => (EXTRA_TIERS.includes(L.tier) ? L.tier : L.kind === 'lesson' ? 'lesson' : L.kind === 'workshop' ? 'workshop' : (L.tier || 'practice'));
   const academyDone = () => LEVELS.filter((l) => tierOf(l) === 'lesson').every((l) => state.solved.includes(l.id));
   // a Workshop build opens after the Master Level, or as soon as a Pro lesson that leads to it is done
-  const proOpens = (W) => LEVELS.some((l) => l.tier === 'pro' && (l.workshops || []).includes(W.id) && state.solved.includes(l.id));
+  const proOpens = (W) => LEVELS.some((l) => (l.workshops || []).includes(W.id) && state.solved.includes(l.id));
   const gate = (L) => tierOf(L) === 'arena' || tierOf(L) === 'workshop';
   const masterDone = () => LEVELS.filter((l) => l.tier === 'master').every((l) => state.solved.includes(l.id));
   const isUnlocked = (i) => {
     const L = LEVELS[i];
     if (tierOf(L) === 'arena') return masterDone();
     if (tierOf(L) === 'workshop') return masterDone() || proOpens(L);
-    if (tierOf(L) === 'pro') return academyDone() && (tierOf(LEVELS[i - 1]) !== 'pro' || state.solved.includes(LEVELS[i - 1].id));
+    if (EXTRA_TIERS.includes(tierOf(L))) return academyDone() && (tierOf(LEVELS[i - 1]) !== tierOf(L) || state.solved.includes(LEVELS[i - 1].id));
     return i === 0 || state.solved.includes(LEVELS[i - 1].id);
   };
   const STARS_KEY = 'nodequest-stars';
   const loadStars = () => { try { return JSON.parse(localStorage.getItem(STARS_KEY)) || {}; } catch (e) { return {}; } };
   const saveStar = (key, n) => { const m = loadStars(); if ((m[key] || 0) < n) { m[key] = n; try { localStorage.setItem(STARS_KEY, JSON.stringify(m)); } catch (e) { /* no storage */ } } };
   const totalStars = () => Object.values(loadStars()).reduce((a, b) => a + b, 0);
-  const isCore = (L) => (L.kind === 'lesson' && L.tier !== 'pro') || (L.kind === 'practice' && L.tier !== 'arena');
+  const isCore = (L) => (L.kind === 'lesson' && !L.tier) || (L.kind === 'practice' && (!L.tier || L.tier === 'master'));
 
   function paintRank() {
     const el = document.getElementById('rank');
@@ -104,12 +115,12 @@
       h('span', { class: 'rank-bar' }, h('i', { style: `width:${r.pct}%` })));
   }
 
-  const GROUPS = { lesson: 'Academy', practice: 'Practice', master: 'Master', pro: 'n8n Pro', arena: 'Arena', workshop: 'Workshop' };
+  const GROUPS = { lesson: 'Academy', practice: 'Practice', master: 'Master', pro: 'n8n Pro', skills: 'More Skills', ai: 'AI Agents', arena: 'Arena', workshop: 'Workshop' };
   function renderLevelBar() {
     paintRank();
     const kids = [];
     let last = null;
-    const count = { lesson: 0, practice: 0, master: 0, pro: 0 };
+    const count = { lesson: 0, practice: 0, master: 0, pro: 0, ai: 0, skills: 0 };
     LEVELS.forEach((L, i) => {
       const t = tierOf(L);
       if (t !== last) { kids.push(h('span', { class: 'group' }, GROUPS[t])); last = t; }
@@ -118,13 +129,15 @@
       else if (t === 'practice') label = 'P' + ++count.practice;
       else if (t === 'master') label = 'M' + ++count.master;
       else if (t === 'pro') label = 'N' + ++count.pro;
+      else if (t === 'ai') label = 'A' + ++count.ai;
+      else if (t === 'skills') label = 'S' + ++count.skills;
       else if (t === 'arena') label = L.daily ? '📅 Daily' : '🎲 Random';
       else label = L.icon;
       const stars = t === 'arena' ? loadStars()[L.daily ? L.id + ':' + NQ.dailySeed() : L.id] : 0;
       kids.push(h('button', {
         type: 'button',
-        title: L.title + (isUnlocked(i) ? '' : t === 'pro' ? ' (finish the Academy to unlock)' : t === 'workshop' ? ' (finish the Master Level or the matching n8n Pro lesson to unlock)' : ' (finish the Master Level to unlock)'),
-        class: 'pill' + (i === state.index ? ' current' : '') + (state.solved.includes(L.id) ? ' done' : '') + (t === 'master' ? ' master' : '') + (t === 'arena' ? ' arena' : '') + (t === 'pro' ? ' pro' : ''),
+        title: L.title + (isUnlocked(i) ? '' : EXTRA_TIERS.includes(t) ? ' (finish the Academy, then the earlier levels in this group)' : t === 'workshop' ? ' (finish the Master Level or the matching n8n Pro lesson to unlock)' : ' (finish the Master Level to unlock)'),
+        class: 'pill' + (i === state.index ? ' current' : '') + (state.solved.includes(L.id) ? ' done' : '') + (t === 'master' ? ' master' : '') + (t === 'arena' ? ' arena' : '') + (EXTRA_TIERS.includes(t) ? ' pro ' + t : ''),
         disabled: isUnlocked(i) ? false : 'disabled',
         onclick: () => loadLevel(i),
       }, label, stars ? ' ' + '★'.repeat(stars) : ''));
@@ -152,9 +165,9 @@
       h('div', { class: 'meet-body' },
         h('p', { class: 'n8n' }, 'In n8n it is called: ' + I.n8n),
         h('p', { class: 'analogy' }, '“' + I.analogy + '”'),
-        row('Goes in', I.goesIn),
-        row('Comes out', I.comesOut),
-        h('ul', {}, I.points.map((p) => h('li', {}, p)))
+        row('Goes in', sx(I.goesIn)),
+        row('Comes out', sx(I.comesOut)),
+        h('ul', {}, I.points.map((p) => h('li', {}, sx(p))))
       )
     );
   }
@@ -163,9 +176,10 @@
     const L = level();
     if (L.kind === 'workshop') { renderWorkshop(L); return; }
     const parts = [];
-    if (L.tier === 'pro') {
-      const pros = LEVELS.filter((l) => l.tier === 'pro');
-      parts.push(h('span', { class: 'chip pro-chip' }, `n8n Pro · Lesson ${pros.indexOf(L) + 1} of ${pros.length}`));
+    if (EXTRA_TIERS.includes(L.tier)) {
+      const same = LEVELS.filter((l) => l.tier === L.tier);
+      const kind = L.puzzle === 'fix' ? '🔧 Fix it' : L.puzzle === 'predict' ? '🔮 Predict the output' : 'Lesson';
+      parts.push(h('span', { class: 'chip pro-chip' }, `${GROUPS[L.tier]} · ${kind} · ${same.indexOf(L) + 1} of ${same.length}`));
     } else if (L.kind === 'lesson') {
       parts.push(h('span', { class: 'chip' }, `Academy · Lesson ${state.index} of ${LEVELS.filter((l) => tierOf(l) === 'lesson').length - 1}`));
     } else if (L.tier === 'arena') {
@@ -177,7 +191,8 @@
       parts.push(h('span', { class: 'chip' }, `Practice ${LEVELS.filter((l) => l.kind === 'practice' && !l.tier).indexOf(L) + 1}`));
     }
     parts.push(h('h2', {}, L.title), h('p', { class: 'story' }, L.story),
-      h('div', { class: 'goal' }, h('strong', {}, 'Goal: '), L.goal));
+      h('div', { class: 'goal' }, h('strong', {}, 'Goal: '), sx(L.goal)));
+    if (/\{\{/.test(JSON.stringify(L.steps || L.goal || '')) || /\{\{/.test(JSON.stringify(L.solution || L.start || ''))) parts.push(syntaxNote());
 
     if (L.kind === 'lesson') {
       if (L.apiKey) parts.push(keyCard());
@@ -186,20 +201,69 @@
       parts.push(h('h3', {}, `Incoming data · ${L.trigger.label}`), dataTable(L.trigger.items));
       if (L.real) parts.push(realCard(L));
     } else {
-      const hint = h('div', { class: 'hint', hidden: 'hidden' }, L.hint);
+      if (L.apiKey) parts.push(keyCard());
+      if (L.predict) {
+        // the question first, the tip only after a guess (it would give the answer away)
+        parts.push(predictCard(L), h('h3', {}, `Incoming data · ${L.trigger.label}`), dataTable(L.trigger.items),
+          state.predict ? h('div', { class: 'learn' }, h('strong', {}, '💡 ' + L.learnTitle), h('p', {}, sx(L.learn))) : null);
+        document.getElementById('brief').replaceChildren(...parts.filter(Boolean));
+        return;
+      }
+      const hint = h('div', { class: 'hint', hidden: 'hidden' }, sx(L.hint));
       const hintBtn = h('button', {
         type: 'button', class: 'ghost hint-btn',
         onclick: () => { state.hintUsed = true; hint.hidden = !hint.hidden; hintBtn.textContent = hint.hidden ? 'Show hint' : 'Hide hint'; },
       }, 'Show hint');
       parts.push(
         h('h3', {}, `Incoming data · ${L.trigger.label}`), dataTable(L.trigger.items),
-        h('div', { class: 'learn' }, h('strong', {}, '💡 ' + L.learnTitle), h('p', {}, L.learn)),
+        h('div', { class: 'learn' }, h('strong', {}, '💡 ' + L.learnTitle), h('p', {}, sx(L.learn))),
         hintBtn, hint
       );
     }
     document.getElementById('brief').replaceChildren(...parts);
   }
 
+
+  function syntaxNote() {
+    const real = realMode();
+    return h('p', { class: 'syntax-note muted small' },
+      real ? 'Expressions are shown the real n8n way, like ' : 'Expressions are shown the short game way, like ',
+      h('code', {}, real ? '{{ $json.name }}' : '{{name}}'),
+      '. Both work here. ',
+      h('button', { type: 'button', class: 'linkish', onclick: () => setSyntax(real ? 'game' : 'real') }, real ? 'Use the short form' : 'Show the real n8n form'));
+  }
+  function setSyntax(mode) {
+    try { localStorage.setItem(SYNTAX_KEY, mode); } catch (e) { /* no storage */ }
+    paintSyntax();
+    if (level().kind === 'workshop') return;
+    renderBrief(); renderCanvas(); renderInspector();
+    guide.key = null; // rebuild Nody's bubble in the new syntax
+    refreshCoach();
+    if (state.result) showResults(state.result, state.verdict);
+  }
+  function paintSyntax() {
+    const b = document.getElementById('syntaxBtn');
+    if (b) b.textContent = realMode() ? '{ } n8n syntax' : '{ } Game syntax';
+  }
+
+  /* ---------- Predict the output: answer first, then watch it run ---------- */
+  function predictCard(L) {
+    const P = L.predict, st = state.predict;
+    return h('div', { class: 'predict' },
+      h('div', { class: 'quiz-h' }, '🔮 Your prediction'),
+      h('p', { class: 'quiz-q' }, P.q),
+      st && st.ok ? null : h('div', { class: 'predict-opts' }, P.options.map((o, idx) => h('button', {
+        type: 'button', class: 'opt' + (st && st.choice === idx ? ' picked' : ''),
+        onclick: () => {
+          state.predict = { choice: idx, ok: idx === P.answer };
+          if (state.predict.ok) markSolved(L); else NQ.sfx('bad');
+          renderBrief();
+          runWorkflow();
+        },
+      }, o))),
+      st ? h('div', { class: 'fb ' + (st.ok ? 'ok' : 'bad') }, (st.ok ? '✅ You called it! ' : `❌ Not ${P.options[st.choice]}. `) + sx(P.explain) + (st.ok ? '' : ' Pick again.')) : null,
+      st && st.ok && LEVELS[state.index + 1] ? h('button', { type: 'button', class: 'run next', onclick: () => loadLevel(state.index + 1) }, 'Next →') : null);
+  }
 
   /* ---------- n8n Pro extras: the pretend API key, and how it looks in real n8n ---------- */
   function keyCard() {
@@ -267,6 +331,7 @@
       h('div', { class: 'dl-row' }, dl, cp),
       h('div', { class: 'dl-row' },
         h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide() }, '📸 How to import it into n8n (picture guide)'),
+        h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide('check', L.id) }, '✅ Check my n8n version'),
         h('button', { type: 'button', class: 'ghost', onclick: () => NQ.askMaster && NQ.askMaster(`I downloaded the ${L.title} workflow. Walk me through setting it up in n8n.`) }, '❓ Ask Master about this build')),
       h('h3', {}, 'Real setup checklist'),
       h('p', { class: 'muted' }, 'Tick each box as you do it. Finishing the list counts as clearing this build.'),
@@ -385,9 +450,9 @@
     const answered = fb && fb.ok;
     return h('div', { class: 'quiz' },
       h('div', { class: 'quiz-h' }, `Quick check ${state.quiz.i + 1} of ${L.quiz.length}`),
-      h('p', { class: 'quiz-q' }, q.q),
-      answered ? null : q.options.map((o, idx) => h('button', { type: 'button', class: 'opt', onclick: () => answerQuiz(L, idx) }, o)),
-      fb ? h('div', { class: 'fb ' + (fb.ok ? 'ok' : 'bad') }, fb.text) : null,
+      h('p', { class: 'quiz-q' }, sx(q.q)),
+      answered ? null : q.options.map((o, idx) => h('button', { type: 'button', class: 'opt', onclick: () => answerQuiz(L, idx) }, sx(o))),
+      fb ? h('div', { class: 'fb ' + (fb.ok ? 'ok' : 'bad') }, sx(fb.text)) : null,
       answered ? h('button', { type: 'button', class: 'run', onclick: () => continueQuiz(L) },
         state.quiz.i + 1 >= L.quiz.length ? 'Finish lesson ✓' : 'Next question →') : null
     );
@@ -395,11 +460,12 @@
 
   function completionBlock(L) {
     const solved = state.solved.includes(L.id);
-    const kids = [h('div', { class: 'done-title' }, '✅ Well done!'), h('ul', { class: 'recap' }, L.recap.map((r) => h('li', {}, r)))];
+    const kids = [h('div', { class: 'done-title' }, '✅ Well done!'), h('ul', { class: 'recap' }, L.recap.map((r) => h('li', {}, rich(r))))];
     if (L.workshops && solved) {
       kids.push(h('div', { class: 'real-next' }, h('strong', {}, 'Make it real: '), 'download the n8n version and import it.',
         h('div', { class: 'dl-row' }, workshopButtons(L.workshops),
-          h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide() }, '📸 Picture guide'))));
+          h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide() }, '📸 Picture guide'),
+          h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide('check', L.workshops[0]) }, '✅ Check my n8n version'))));
     }
     if (L.quiz && !solved) {
       kids.push(quizBlock(L));
@@ -413,6 +479,8 @@
     }
     return h('div', { class: 'done-box' }, kids);
   }
+
+  const narrow = () => window.matchMedia && window.matchMedia('(max-width: 700px)').matches;
 
   /* ---------- floating Nody guide: hovers beside whatever the step is about ---------- */
   const guide = { el: null, bubble: null, key: null, selector: null, target: null, raf: 0 };
@@ -491,6 +559,9 @@
     if: 'you would be asking the same yes/no question twice, which only makes the roads confusing (a redundant condition)',
     set: 'every entry would get the same sticky note stamped twice, doing nothing new (a redundant step)',
     trigger: 'the workflow would have two doorbells (two triggers), and every workflow only needs one',
+    ai: 'every item would be read by the AI twice, doubling the cost and the waiting time (a redundant AI call)',
+    switch: 'items would be sorted twice, which only makes the roads confusing (a redundant router)',
+    merge: 'roads that are already joined would be joined again, doing nothing new (a redundant step)',
   };
   function warnWrongNode(type, problem) {
     const I = INFO[type];
@@ -552,9 +623,20 @@
 
     if (cur >= 0) {
       const s = L.steps[cur];
-      box.classList.add('slim');
-      box.replaceChildren(h('span', { class: 'stepno' }, `Step ${cur + 1} of ${L.steps.length}`), dots);
-      if (!warned) showGuide(s.target, L.id + ':' + cur, () => [
+      const stepActions = () => h('div', { class: 'guide-actions' },
+        h('button', { type: 'button', class: 'ghost listen', title: 'Listen', onclick: () => NQ.speak(NQ.clipId(L.id, cur), s.text) }, '🔊'),
+        s.read ? h('button', { type: 'button', class: 'run', onclick: () => { state.acked.add(cur); refreshCoach(); } }, 'Got it →') : null);
+      if (narrow()) {
+        // phones: no room for Nody to float beside things, so the step lives in the panel
+        box.classList.remove('slim');
+        box.replaceChildren(h('div', { class: 'coach-head' }, NQ.nody('small'), h('span', { class: 'stepno' }, `Step ${cur + 1} of ${L.steps.length}`)), dots,
+          h('div', { class: 'coach-step' }, h('p', {}, rich(s.text)), stepActions()));
+        if (!warned && !state.explain) hideGuide();
+      } else {
+        box.classList.add('slim');
+        box.replaceChildren(h('span', { class: 'stepno' }, `Step ${cur + 1} of ${L.steps.length}`), dots);
+      }
+      if (!warned && !narrow()) showGuide(s.target, L.id + ':' + cur, () => [
         h('span', { class: 'stepno' }, `Step ${cur + 1} of ${L.steps.length}`),
         h('p', {}, rich(s.text)),
         h('div', { class: 'guide-actions' },
@@ -602,7 +684,7 @@
     const NW = 210, NH = 160;
     const cols = [270, 530, 790].map((cx) => Math.min(cx, Math.max(0, W - NW - 10)));
     const rows = [12, 172, 332];
-    const PROC = ['if', 'set', 'http'];
+    const PROC = ['if', 'set', 'http', 'switch', 'merge', 'ai'];
     const processing = state.wf.nodes.filter((n) => PROC.includes(n.type)).length;
     const isProcessing = PROC.includes(type);
     const preferred = Math.min(2, processing);
@@ -690,7 +772,13 @@
       s.addEventListener('change', () => { n.params[key] = s.value; paramsChanged(); });
       return s;
     }
-    const i = h('input', { type: 'text', 'data-key': key, placeholder: opts.placeholder || '', autocomplete: 'off' });
+    if (kind === 'area') {
+      const t = h('textarea', { 'data-key': key, placeholder: sx(opts.placeholder || ''), rows: opts.rows || 3 });
+      t.value = n.params[key] ?? '';
+      t.addEventListener('input', () => { n.params[key] = t.value; paramsChanged(); });
+      return t;
+    }
+    const i = h('input', { type: 'text', 'data-key': key, placeholder: sx(opts.placeholder || ''), autocomplete: 'off' });
     i.value = n.params[key] ?? '';
     i.addEventListener('input', () => { n.params[key] = i.value; paramsChanged(); });
     return i;
@@ -724,6 +812,23 @@
           control(n, 'to', 'text', { placeholder: 'To: phone, e.g. {{from}}' }),
           control(n, 'message', 'text', { placeholder: 'message, e.g. Hi {{name}}!' }),
         ];
+      case 'switch':
+        return [
+          control(n, 'field', 'select', { options: level().fields, blank: 'field…' }),
+          control(n, 'v1', 'text', { placeholder: 'rule 1: equals…' }),
+          control(n, 'v2', 'text', { placeholder: 'rule 2: equals…' }),
+          control(n, 'v3', 'text', { placeholder: 'rule 3 (optional)' }),
+        ];
+      case 'merge':
+        return [h('div', { class: 'muted' }, 'Append: joins every road into one')];
+      case 'ai':
+        return [
+          h('label', { class: 'mini' }, 'Instructions (system message)'),
+          control(n, 'system', 'area', { placeholder: 'e.g. Classify the review as positive or negative.', rows: 3 }),
+          h('label', { class: 'mini' }, 'Prompt (user message)'),
+          control(n, 'prompt', 'text', { placeholder: 'e.g. {{review}}' }),
+          h('div', { class: 'muted small' }, 'Answer → {{output}}'.replace('{{output}}', sx('{{output}}'))),
+        ];
       default:
         return [h('div', { class: 'muted' }, 'Adds each item as a row')];
     }
@@ -732,7 +837,9 @@
   function nodeEl(n) {
     const I = INFO[n.type];
     const ports = OUT_PORTS[n.type];
-    const tops = n.type === 'if' ? { true: '36%', false: '78%' } : { out: '50%' };
+    const tops = n.type === 'if' ? { true: '36%', false: '78%' }
+      : n.type === 'switch' ? { r1: '41%', r2: '60%', r3: '78%', fallback: '93%' } : { out: '50%' };
+    const PL = { true: 'true', false: 'false', r1: '1', r2: '2', r3: '3', fallback: 'other' };
     const d = h('div', { class: `node node-${n.type}` + (n.id === state.selectedId ? ' selected' : '') + (n.id === state.justAdded ? ' pop' : ''), 'data-id': n.id },
       h('div', { class: 'node-head', title: 'Click to inspect · drag to move' },
         h('span', {}, `${I.icon} ${I.title}`),
@@ -745,8 +852,8 @@
         p.style.top = tops[port];
         return p;
       }),
-      n.type === 'if' ? ports.map((port) => {
-        const l = h('span', { class: 'plabel' }, port);
+      n.type === 'if' || n.type === 'switch' ? ports.map((port) => {
+        const l = h('span', { class: 'plabel' }, PL[port]);
         l.style.top = tops[port];
         return l;
       }) : null
@@ -813,7 +920,9 @@
       outs.push(section('Output', dataTable(io ? io.out.out : level().trigger.items)));
     } else {
       for (const port of OUT_PORTS[n.type]) {
-        const label = n.type === 'if' ? (port === 'true' ? '✅ true output' : '❌ false output') : 'Output';
+        const label = n.type === 'if' ? (port === 'true' ? '✅ true output' : '❌ false output')
+          : n.type === 'switch' ? (port === 'fallback' ? '↪ fallback (no rule matched)' : `Rule ${port.slice(1)}${n.params['v' + port.slice(1)] ? ` = "${n.params['v' + port.slice(1)]}"` : ' (empty)'}`)
+          : 'Output';
         const body = !state.result ? h('div', { class: 'empty' }, 'Press Run to see the result.')
           : !io ? h('div', { class: 'empty' }, 'This node did not run.')
           : dataTable(io.out[port] || []);
@@ -826,6 +935,8 @@
       err ? h('div', { class: 'fb bad' }, '⚠ ' + err) : null,
       n.type === 'http' && state.result ? h('ul', { class: 'reqs' }, state.result.http.filter((c) => c.node === n.id).map((c) =>
         h('li', {}, h('code', {}, `${c.method} ${c.url}`), ' → ', h('strong', { class: c.status >= 200 && c.status < 300 ? 'ok' : 'bad' }, `${c.status || ''} ${c.statusText}`)))) : null,
+      n.type === 'ai' && state.result ? h('ul', { class: 'reqs' }, state.result.ai.filter((a) => a.node === n.id).slice(0, 5).map((a) =>
+        h('li', {}, 'The AI read: ', h('code', {}, `"${a.prompt.slice(0, 80)}"`), ' → ', h('strong', { class: a.madeUp ? 'bad' : 'ok' }, `"${a.output.slice(0, 90)}"`), a.madeUp ? ' (made up!)' : ''))) : null,
       h('div', { class: 'insp-grid' },
         section(`Input${io ? ` (${io.in.length})` : ''}`, input),
         outs),
@@ -856,7 +967,7 @@
       const b = portPos(e.to, 'in', null, cr);
       if (!a || !b) continue;
       const d = curve(a, b);
-      const color = e.port === 'true' ? '#3ddc97' : e.port === 'false' ? '#ff6b6b' : '#9aa4b2';
+      const color = e.port === 'true' ? '#3ddc97' : e.port === 'false' ? '#ff6b6b' : e.port === 'fallback' ? '#c39bff' : /^r\d$/.test(e.port) ? '#7cc4ff' : '#9aa4b2';
       const visible = svgEl('path', { d, class: 'edge', stroke: color });
       svg.append(visible);
       const hit = svgEl('path', { d, class: 'edge-hit' });
@@ -978,16 +1089,22 @@
       showResults(null, { ok: false, notes: ['Add some nodes and connect them to the trigger first.'] });
       return;
     }
+    if (L.puzzle === 'predict' && !state.predict) {
+      showResults(null, { ok: false, notes: ['Make your prediction on the left first, then watch it run.'] });
+      return;
+    }
     const res = NQ.run(state.wf, L.trigger.items);
     state.result = res;
     state.verdict = NQ.check(L, res);
     state.explain = state.verdict.ok ? { key: 'explain:' + Date.now(), lines: NQ.explain(state.wf, res, L) } : null;
     state.inspected = new Set();
     for (const c of res.http) state.events.add('http:' + c.status);
+    if (res.ai.some((a) => a.madeUp)) state.events.add('ai:madeup');
+    if (res.ai.some((a) => a.blind)) state.events.add('ai:blind');
     drawEdges(true);
     NQ.sfx(state.verdict.ok ? 'run' : 'bad');
     if (state.verdict.ok && L.tier === 'arena' && !state.arenaDone) arenaWin(L);
-    else if (state.verdict.ok && L.kind === 'practice' && L.tier !== 'arena' && !state.solved.includes(L.id)) {
+    else if (state.verdict.ok && L.kind === 'practice' && L.tier !== 'arena' && !L.predict && !state.solved.includes(L.id)) {
       state.solved.push(L.id);
       saveSolved();
       NQ.sfx('win'); NQ.confetti(true);
@@ -1006,11 +1123,14 @@
   function showResults(res, verdict) {
     const L = level();
     const next = LEVELS[state.index + 1];
+    if (L.predict && state.predict && res) {
+      verdict = { ok: state.predict.ok, notes: [] };
+    }
     const banner = h('div', { class: 'verdict ' + (verdict.ok ? 'win' : 'fail') },
-      h('h3', {}, verdict.ok ? '✅ It works!' : '❌ Not quite yet'),
+      h('h3', {}, L.predict && state.predict && res ? (state.predict.ok ? '✅ You called it!' : '👀 Here is what really happened') : verdict.ok ? '✅ It works!' : '❌ Not quite yet'),
       verdict.ok
         ? h('div', {}, L.kind === 'lesson' ? 'Your workflow does exactly what the goal asks. Nody explains what happened, then follow the steps on the left.' : 'Your workflow does exactly what the goal asks.')
-        : h('ul', {}, verdict.notes.map((n) => h('li', {}, n))),
+        : h('ul', {}, verdict.notes.map((n) => h('li', {}, sx(n)))),
       res && res.warnings.length ? h('ul', { class: 'warn' }, res.warnings.map((w) => h('li', {}, '⚠ ' + w))) : null,
       verdict.ok && L.tier === 'arena' && state.arenaResult
         ? h('div', { class: 'arena-win' }, h('div', { class: 'big-stars' }, '★'.repeat(state.arenaResult.stars) + '☆'.repeat(3 - state.arenaResult.stars)),
@@ -1018,7 +1138,7 @@
           L.daily ? h('div', { class: 'muted' }, 'Come back tomorrow for a new daily challenge.')
             : h('button', { type: 'button', class: 'run next', onclick: () => loadLevel(state.index) }, 'New random challenge →'))
         : null,
-      verdict.ok && L.kind === 'practice' && L.tier !== 'arena' && next && !gate(next)
+      verdict.ok && L.kind === 'practice' && L.tier !== 'arena' && !L.predict && next && !gate(next)
         ? h('button', { type: 'button', class: 'run next', onclick: () => loadLevel(state.index + 1) }, 'Next level →')
         : null,
       verdict.ok && L.tier === 'master' && next && gate(next)
@@ -1045,7 +1165,10 @@
     const nodes = new Map(state.wf.nodes.map((n) => [n.id, n]));
     const name = (n) => (n ? INFO[n.type].title : '?');
     const ctx = {
-      area: L.tier === 'pro' ? 'n8n Pro lesson (HTTP, APIs, money-making builds)' : L.kind === 'lesson' ? 'Academy lesson' : L.tier === 'master' ? 'Master level (puzzle)' : L.tier === 'arena' ? 'Arena challenge (puzzle)' : L.kind === 'workshop' ? 'Workshop' : 'Practice level (puzzle)',
+      area: L.tier === 'pro' ? 'n8n Pro lesson (HTTP, APIs, money-making builds)' : L.tier === 'ai' ? 'AI Agents lesson (pretend AI in the game; real n8n uses an AI Agent with a chat model)'
+        : L.puzzle === 'fix' ? 'Fix-it puzzle: the player must debug a broken workflow (guide them to find the bug, do not just hand over the answer)'
+        : L.puzzle === 'predict' ? 'Predict-the-output puzzle (do NOT reveal the answer before they pick one; help them reason)'
+        : L.tier === 'skills' ? 'More Skills lesson (Switch, Merge)' : L.kind === 'lesson' ? 'Academy lesson' : L.tier === 'master' ? 'Master level (puzzle)' : L.tier === 'arena' ? 'Arena challenge (puzzle)' : L.kind === 'workshop' ? 'Workshop' : 'Practice level (puzzle)',
       title: L.title, story: L.story, goal: L.goal,
     };
     if (L.kind === 'workshop') {
@@ -1053,6 +1176,7 @@
         n8nNodes: L.workflow().nodes.map((x) => `${x.name} (${x.type.replace(/^.*\./, '')})`) });
     }
     if (L.real) ctx.inRealN8n = L.real;
+    ctx.expressionStyle = realMode() ? 'real n8n: {{ $json.field }}' : 'game short form: {{field}}';
     if (L.apiKey) ctx.gameApi = { base: NQ.MOCK_API.base, pretendKey: NQ.MOCK_API.key, keyHeader: 'x-api-key' };
     ctx.incomingData = { from: L.trigger.label, items: L.trigger.items.slice(0, 6) };
     ctx.nodesAvailable = (L.allowed || []).map((t) => INFO[t].title);
@@ -1081,7 +1205,7 @@
     state.inspected = new Set();
     state.acked = new Set();
     state.quiz = { i: 0, feedback: null };
-    state.hintUsed = false; state.arenaResult = null;
+    state.hintUsed = false; state.arenaResult = null; state.predict = null;
     stopArena();
     const L = level();
     if (L.tier === 'arena') NQ.regenArena(L);
@@ -1109,7 +1233,13 @@
     clearResults();
     refreshCoach();
     if (L.tier === 'arena') startArena();
+    paintSyntax();
     window.scrollTo({ top: 0 });
+    // each level has its own address (/play/<id>): shareable links, and page views per level in analytics
+    if (/^https?:$/.test(location.protocol)) {
+      const path = '/play/' + L.id;
+      if (location.pathname !== path) history.replaceState(null, '', path);
+    }
   }
 
   function setupGlossary() {
@@ -1201,7 +1331,25 @@
     const hasProgress = state.solved.length > 0;
     if (hasProgress) document.getElementById('introGo').textContent = 'Continue';
   })();
+  // phones: a friendly "best on a computer" screen, with a way to play anyway
+  try { if (sessionStorage.getItem('nq-mobile-ok') === '1') document.body.classList.add('mobile-ok'); } catch (e) { /* no storage */ }
+  const playAnyway = document.getElementById('playAnyway');
+  if (playAnyway) playAnyway.addEventListener('click', () => {
+    document.body.classList.add('mobile-ok');
+    try { sessionStorage.setItem('nq-mobile-ok', '1'); } catch (e) { /* no storage */ }
+    loadLevel(state.index);
+  });
+  const copyLink = document.getElementById('copyLink');
+  if (copyLink) copyLink.addEventListener('click', (e) => copyText(location.origin && location.origin !== 'null' ? location.origin + '/' : location.href, e.target));
+  window.addEventListener('resize', () => { guide.key = null; refreshCoach(); });
+  const syntaxBtn = document.getElementById('syntaxBtn');
+  if (syntaxBtn) syntaxBtn.addEventListener('click', () => setSyntax(realMode() ? 'game' : 'real'));
   let start = 0;
   while (start < LEVELS.length - 1 && isCore(LEVELS[start]) && state.solved.includes(LEVELS[start].id)) start++;
+  const linked = /^\/play\/([\w-]+)/.exec(location.pathname);
+  if (linked) {
+    const i = LEVELS.findIndex((l) => l.id === linked[1]);
+    if (i >= 0 && isUnlocked(i)) start = i;
+  }
   loadLevel(start);
 })();

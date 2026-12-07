@@ -209,10 +209,12 @@ body.full-view .brand small { display: none; }
 
 /* ---------- desktop only, intro, master, arena, workshop, certificate ---------- */
 .desktop-only { display: none; }
-@media (max-width: 1000px) {
-  .desktop-only { position: fixed; inset: 0; z-index: 200; background: var(--bg); display: flex; align-items: center; justify-content: center; text-align: center; padding: 30px; }
-  body > :not(.desktop-only):not(script) { display: none !important; }
+@media (max-width: 700px) {
+  body:not(.mobile-ok) .desktop-only { position: fixed; inset: 0; z-index: 200; background: var(--bg); display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+  body:not(.mobile-ok) > :not(.desktop-only):not(script):not(dialog) { display: none !important; }
 }
+.desktop-only > div { max-width: 420px; }
+.desktop-only .dl-row { justify-content: center; flex-wrap: wrap; }
 .big-logo { font-size: 64px; color: var(--accent); text-shadow: 0 0 24px var(--accent); line-height: 1; animation: spin 14s linear infinite; }
 .intro { position: fixed; inset: 0; z-index: 150; display: flex; align-items: center; justify-content: center;
   background: radial-gradient(900px 500px at 20% 0%, #3a2338 0%, transparent 60%), radial-gradient(900px 500px at 90% 100%, #173147 0%, transparent 60%), #0e1016; }
@@ -383,3 +385,68 @@ body.full-view .brand small { display: none; }
 /* while dragging a node or a line, Nody fades and lets the pointer through, so he never blocks a drop */
 body.dragging .guide { opacity: .15; }
 body.dragging .guide, body.dragging .guide-bubble { pointer-events: none; }
+
+/* ---------- More Skills and AI Agents: new nodes ---------- */
+.node textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 12px; resize: vertical; min-height: 54px; }
+.node textarea:focus { outline: 1px solid var(--accent); }
+.node .mini { font-size: 11px; color: var(--muted); margin-bottom: -3px; }
+.node .small { font-size: 11px; }
+.node-switch { border-color: #7cc4ff; }
+.node-switch .node-head { background: #1f2f3d; border-radius: 10px 10px 0 0; }
+.node-switch .node-body { padding-right: 46px; }
+.port[data-port="r1"], .port[data-port="r2"], .port[data-port="r3"] { border-color: #7cc4ff; }
+.port[data-port="fallback"] { border-color: #c39bff; }
+.node-merge { border-color: #9aa4b2; width: 180px; }
+.node-ai { width: 260px; border-color: #c39bff; }
+.node-ai .node-head { background: #2c2240; border-radius: 10px 10px 0 0; }
+.pill.ai { border-color: #c39bff; }
+.pill.ai.current { color: #c39bff; box-shadow: 0 0 0 3px rgba(195,155,255,.25); }
+.pill.skills { border-color: #7cc4ff; }
+.pill.skills.current { color: #7cc4ff; box-shadow: 0 0 0 3px rgba(124,196,255,.25); }
+
+/* real n8n syntax note and toggle */
+.syntax-note { margin: 8px 0 0; font-size: 13px; }
+.syntax-note code { color: #ffd27a; }
+.linkish { background: none; border: 0; padding: 0; color: #7cc4ff; text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* predict the output */
+.predict { margin-top: 14px; background: #1f1d2c; border: 1px solid #5a4b8a; border-radius: 10px; padding: 12px 14px; }
+.predict-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.predict .opt { margin: 0; text-align: center; font-weight: 600; }
+.opt.picked { border-color: var(--bad); opacity: .7; }
+
+/* workflow checker and next steps */
+.checker { display: grid; gap: 10px; }
+.checker-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.checker-pick { flex: 1; min-width: 220px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; }
+.checker-box { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 12px ui-monospace, Menlo, monospace; resize: vertical; }
+.checker-head { font-weight: 700; margin: 4px 0; }
+.checker-head.good { color: var(--ok); }
+.checker-head.bad { color: var(--bad); }
+.checker-head.warn { color: #ffd27a; }
+.checker-list { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; font-size: 14px; }
+.checker-list li { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+.checker-list li.bad { border-color: #6b2e33; }
+.checker-list li.warn { border-color: #6b5a26; }
+.checker-list li.good { border-color: #24533f; }
+.next-steps { display: grid; gap: 10px; }
+.next-card { grid-template-columns: 1fr; }
+.guide-text code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+
+/* ---------- phones and small tablets ---------- */
+@media (max-width: 700px) {
+  .top { flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
+  .brand small { display: none; }
+  .top > button.ghost { padding: 4px 8px; font-size: 12px; }
+  #levels { order: 10; width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
+  #levels .pill, #levels .group { flex: none; }
+  .layout { padding: 10px; gap: 12px; }
+  .brief { position: static; max-height: none; }
+  .toolbar { flex-wrap: wrap; gap: 8px; }
+  .guide { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; max-width: none; }
+  .guide .guide-bubble { max-height: 45vh; overflow-y: auto; }
+  .coach .coach-step p { font-size: 15px; }
+  .guide-card { grid-template-columns: 1fr; }
+  .predict-opts { grid-template-columns: 1fr 1fr; }
+  .ask-panel { width: calc(100vw - 20px); right: 10px; }
+}

@@ -143,27 +143,121 @@
     c.querySelector('.guide-text').append(ask);
     return c;
   }
+  /* ---------- what to do after the game ---------- */
+  const NEXT = [
+    ['1. Get your own n8n', 'Easiest: an **n8n Cloud** free trial at n8n.io (nothing to install). Free forever: run it on your computer with `npx n8n` (needs Node.js) or Docker, then open http://localhost:5678. For clients, host it on a small cloud server or use n8n Cloud.'],
+    ['2. Rebuild one Workshop build for real', 'Pick the one closest to a business you know. Import it with the picture guide, connect the accounts, and run it with real data. Then paste it into the **✅ Check my workflow** tab here.'],
+    ['3. Build one from scratch', 'Take a Node Quest lesson you liked and build it in n8n without importing anything. Remember the real expression form: `{{ $json.name }}`. Getting stuck here is where the real learning happens.'],
+    ['4. Steal like a pro', 'Browse the free template library at **n8n.io/workflows**. Import a template, run it, and read every node to see how it works.'],
+    ['5. Learn to debug', 'In n8n, open **Executions** to see every past run, node by node, just like the inspector here. When something fails, read the error, fix one thing, run again.'],
+    ['6. Ask for help', 'The **n8n community forum** (community.n8n.io) and the official docs (docs.n8n.io) answer almost everything. Master can help too.'],
+    ['7. Your first client', 'Offer one Workshop build to one local business, free or cheap, in exchange for a testimonial. Do it well, then raise your price for the next one.'],
+  ];
+
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+
+  /* ---------- "Check my workflow" tab ---------- */
+  function checkTab(buildId) {
+    const wrap = el('div', 'checker');
+    wrap.append(el('p', 'muted', 'Built it in real n8n? Copy it (click the canvas, <strong>Ctrl+A</strong> then <strong>Ctrl+C</strong>, or ⌘ on Mac), or open the downloaded .json, and paste it below. Nody checks the wiring, placeholders, accounts, keys and expressions. <strong>It all happens in your browser: nothing is uploaded.</strong>'));
+    const row = el('div', 'checker-row');
+    const pick = el('select', 'checker-pick');
+    pick.append(new Option('Which build is it? (auto-detect)', ''));
+    for (const W of NQ.WORKSHOPS || []) pick.append(new Option(`${W.icon} ${W.title}`, W.id));
+    pick.value = buildId || '';
+    const example = el('button', 'ghost', 'Try an example');
+    example.type = 'button';
+    example.title = 'Loads a Workshop build straight from the download, placeholders and all, to show what the checker finds';
+    row.append(pick, example);
+    const box = el('textarea', 'checker-box');
+    box.rows = 8;
+    box.placeholder = '{ "nodes": [ … ], "connections": { … } }';
+    box.spellcheck = false;
+    const go = el('button', 'run', '✅ Check it');
+    go.type = 'button';
+    const out = el('div', 'checker-out');
+    example.addEventListener('click', () => {
+      const W = (NQ.WORKSHOPS || []).find((w) => w.id === pick.value) || (NQ.WORKSHOPS || [])[0];
+      if (!W) return;
+      pick.value = W.id;
+      box.value = JSON.stringify(W.workflow(), null, 2);
+      go.click();
+    });
+    go.addEventListener('click', () => {
+      const r = NQ.checkN8n(box.value, pick.value || null);
+      if (r.build && !pick.value) pick.value = r.build;
+      const icon = { good: '✅', warn: '⚠️', bad: '❌', info: 'ℹ️' };
+      const head = r.verdict === 'good' ? '🎉 Looks ready to run! Test it once with Execute workflow, then switch it on.'
+        : r.verdict === 'warn' ? '👍 Almost there. Fix the ⚠️ items before relying on it.'
+        : r.verdict === 'empty' ? '' : '🔧 A few things to fix first. Start at the top.';
+      out.replaceChildren();
+      if (head) out.append(el('p', 'checker-head ' + r.verdict, esc(head)));
+      const ul = el('ul', 'checker-list');
+      const rank = { bad: 0, warn: 1, info: 2, good: 3 };
+      for (const f of r.findings.slice().sort((a, b) => rank[a.level] - rank[b.level])) {
+        const li = el('li', f.level);
+        li.textContent = `${icon[f.level]} ${f.text}`;
+        ul.append(li);
+      }
+      out.append(ul);
+      if (r.counts && (r.counts.bad || r.counts.warn)) {
+        const ask = el('button', 'ghost', '❓ Ask Master how to fix these');
+        ask.type = 'button';
+        ask.addEventListener('click', () => {
+          dlg.close();
+          const issues = r.findings.filter((f) => f.level === 'bad' || f.level === 'warn').slice(0, 6).map((f) => '- ' + f.text).join('\n');
+          if (NQ.askMaster) NQ.askMaster(`Nody checked my n8n workflow and found these issues:\n${issues}\nHow do I fix them in n8n, step by step?`);
+        });
+        out.append(ask);
+      }
+    });
+    wrap.append(row, box, el('div', 'dl-row'), out);
+    wrap.querySelector('.dl-row').append(go);
+    return wrap;
+  }
+
+  function nextTab() {
+    const wrap = el('div', 'next-steps');
+    wrap.append(el('p', 'muted', 'Finished the game, or just curious? This is the path from Node Quest to building automations for real, and for money.'));
+    for (const [t, body] of NEXT) {
+      const c = el('article', 'guide-card next-card', `<div class="guide-text"><h4>${esc(t)}</h4><p>${rich(body).replace(/`([^`]+)`/g, '<code>$1</code>')}</p></div>`);
+      wrap.append(c);
+    }
+    const ask = el('button', 'ghost', '❓ Ask Master what to learn next');
+    ask.type = 'button';
+    ask.addEventListener('click', () => { dlg.close(); if (NQ.askMaster) NQ.askMaster('I have been learning with Node Quest. What should I build next in real n8n, and how do I find my first client?'); });
+    wrap.append(ask);
+    return wrap;
+  }
+
   function build() {
     dlg = document.createElement('dialog');
     dlg.className = 'glossary guide-dlg';
-    dlg.innerHTML = `<div class="guide-top"><h2>📸 n8n picture guide</h2><button type="button" class="ask-close guide-close" title="Close">×</button></div>
-      <p class="muted">Simplified drawings of the n8n editor. Button names can shift a little between n8n versions. If yours looks different, ask Master.</p>
-      <div class="guide-tabs" role="tablist"><button type="button" class="pill current" data-tab="import">⬇ Import into n8n</button><button type="button" class="pill" data-tab="export">⬆ Export or share</button></div>
+    dlg.innerHTML = `<div class="guide-top"><h2>📸 n8n guide</h2><button type="button" class="ask-close guide-close" title="Close">×</button></div>
+      <div class="guide-tabs" role="tablist">
+        <button type="button" class="pill" data-tab="import">⬇ Import into n8n</button>
+        <button type="button" class="pill" data-tab="export">⬆ Export or share</button>
+        <button type="button" class="pill" data-tab="check">✅ Check my workflow</button>
+        <button type="button" class="pill" data-tab="next">🚀 Next steps</button></div>
+      <p class="muted guide-note">Simplified drawings of the n8n editor. Button names can shift a little between n8n versions. If yours looks different, ask Master.</p>
       <div class="guide-list"></div>`;
     document.body.append(dlg);
     dlg.querySelector('.guide-close').addEventListener('click', () => dlg.close());
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     dlg.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
   }
-  function show(tab) {
+  function show(tab, buildId) {
     dlg.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('current', b.dataset.tab === tab));
+    dlg.querySelector('.guide-note').hidden = tab === 'check' || tab === 'next';
     const list = dlg.querySelector('.guide-list');
-    list.replaceChildren(...(tab === 'export' ? EXPORT : IMPORT).map((s, i) => card(s, i, tab)));
+    if (tab === 'check') list.replaceChildren(checkTab(buildId));
+    else if (tab === 'next') list.replaceChildren(nextTab());
+    else list.replaceChildren(...(tab === 'export' ? EXPORT : IMPORT).map((s, i) => card(s, i, tab)));
     list.scrollTop = 0;
   }
-  NQ.openN8nGuide = function (tab) {
+  NQ.openN8nGuide = function (tab, buildId) {
     if (!dlg) build();
-    show(tab === 'export' ? 'export' : 'import');
+    show(['export', 'check', 'next'].includes(tab) ? tab : 'import', buildId);
     if (!dlg.open) dlg.showModal();
   };
   NQ.N8N_GUIDE = { IMPORT, EXPORT };

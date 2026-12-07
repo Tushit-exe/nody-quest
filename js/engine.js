@@ -16,6 +16,8 @@
     'is not empty': (a) => !(a === undefined || a === null || String(a).trim() === ''),
   };
   const NUMERIC = new Set(['>', '>=', '<', '<=']);
+  const SWITCH_PORTS = ['r1', 'r2', 'r3', 'fallback'];
+  NQ.SWITCH_PORTS = SWITCH_PORTS;
   const NO_VALUE = new Set(['is empty', 'is not empty']);
   NQ.NO_VALUE_OPS = NO_VALUE;
   NQ.OPERATORS = Object.keys(OPS);
@@ -23,11 +25,18 @@
   const edgeKey = (e) => `${e.from}:${e.port}>${e.to}`;
   NQ.edgeKey = edgeKey;
 
+  // Expressions: the game's short {{name}} and real n8n's {{ $json.name }} or {{ $json["name"] }} both work.
+  const EXPR = /\{\{\s*(?:\$json(?:\.([\w]+)|\[\s*["']([^"']+)["']\s*\])|([\w]+))\s*\}\}/g;
   function fill(tpl, item) {
-    return String(tpl).replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, k) =>
-      item[k] === undefined ? '' : String(item[k])
-    );
+    return String(tpl).replace(EXPR, (_, a, b, c) => {
+      const k = a || b || c;
+      return item[k] === undefined ? '' : String(item[k]);
+    });
   }
+  NQ.fill = fill;
+  // write every expression the game's way ({{name}}) or the real n8n way ({{ $json.name }})
+  NQ.toGame = (str) => String(str ?? '').replace(EXPR, (_, a, b, c) => `{{${a || b || c}}}`);
+  NQ.toReal = (str) => String(str ?? '').replace(EXPR, (_, a, b, c) => `{{ $json.${a || b || c} }}`);
 
   function describe(item) {
     return Object.entries(item)
@@ -90,6 +99,33 @@
         }
         return {};
       }
+      case 'switch': {
+        // like n8n's Switch in Rules mode: the first rule that matches wins, anything else goes to the fallback
+        if (!p.field) return fail('The Switch node needs a field to look at. Pick one from the dropdown.');
+        const rules = SWITCH_PORTS.slice(0, 3).map((port, i) => [port, String(p['v' + (i + 1)] ?? '').trim()]).filter(([, v]) => v !== '');
+        if (!rules.length) return fail('The Switch node needs at least one rule value, like "high" in the first box.');
+        const out = { r1: [], r2: [], r3: [], fallback: [] };
+        for (const it of items) {
+          const hit = rules.find(([, v]) => OPS['='](it[p.field], v));
+          out[hit ? hit[0] : 'fallback'].push(it);
+        }
+        return out;
+      }
+      case 'merge':
+        // every line coming in is already collected into one list, so Merge (Append) just passes them on together
+        return { out: items };
+      case 'ai': {
+        if (!String(p.system || '').trim()) return fail('The AI Agent needs instructions (a system message) telling it what its job is.');
+        if (!String(p.prompt || '').trim()) return fail('The AI Agent needs a prompt: the text it should work on. Use an expression like {{review}} so it sees each item.');
+        const out = [];
+        for (const it of items) {
+          const prompt = fill(p.prompt, it).trim();
+          const ans = NQ.mockAI(String(p.system), prompt);
+          result.ai.push({ node: node.id, id: it.id, prompt, output: ans.output, mode: ans.mode, madeUp: !!ans.madeUp, blind: prompt === String(p.prompt).trim() });
+          out.push({ ...it, output: ans.output });
+        }
+        return { out };
+      }
       case 'sheets':
         for (const it of items) {
           const row = { ...it };
@@ -103,7 +139,7 @@
   }
 
   NQ.run = function run(workflow, inputItems) {
-    const result = { slack: [], sheets: [], whatsapp: [], http: [], edgeCounts: {}, nodeStats: {}, nodeIO: {}, nodeErrors: {}, errors: [], warnings: [] };
+    const result = { slack: [], sheets: [], whatsapp: [], http: [], ai: [], edgeCounts: {}, nodeStats: {}, nodeIO: {}, nodeErrors: {}, errors: [], warnings: [] };
     const nodes = new Map(workflow.nodes.map((n) => [n.id, n]));
     const trigger = workflow.nodes.find((n) => n.type === 'trigger');
     if (!trigger) { result.errors.push('Your workflow has no trigger.'); return result; }
@@ -191,6 +227,20 @@
         }
       }
     }
+    if (ex.sheetsIncludes) {
+      // { id: { field: ['words', 'it', 'must', 'contain'] } }, case-insensitive
+      for (const [id, fields] of Object.entries(ex.sheetsIncludes)) {
+        const row = result.sheets.find((r) => String(r.id) === String(id));
+        if (!row) continue;
+        for (const [k, words] of Object.entries(fields)) {
+          for (const w of words) {
+            if (!String(row[k] ?? '').toLowerCase().includes(String(w).toLowerCase())) {
+              notes.push(`In Google Sheets, ${label(Number(id))}'s ${k} should mention "${w}" but says: "${row[k] ?? ''}"`);
+            }
+          }
+        }
+      }
+    }
     if (ex.whatsapp) {
       // each rule: these people must get a WhatsApp reply, to their own number, containing these words
       const to = (id) => {
@@ -207,6 +257,9 @@
           if (to(id) && msg.to !== to(id)) notes.push(`The WhatsApp reply to ${label(id)} went to "${msg.to}" instead of their number ${to(id)}. Use {{from}} in the "To" box.`);
           for (const w of rule.mustInclude || []) {
             if (!msg.text.toLowerCase().includes(w.toLowerCase())) notes.push(`${label(id)}'s reply should mention "${w}" but said: "${msg.text}"`);
+          }
+          for (const w of rule.mustNotInclude || []) {
+            if (msg.text.toLowerCase().includes(w.toLowerCase())) notes.push(`${label(id)}'s reply should NOT say "${w}", but it did: "${msg.text}"`);
           }
           if (rule.personal && !msg.text.includes(label(id))) notes.push(`${label(id)}'s reply should greet them by name. Use {{name}} in the message.`);
         }
@@ -307,6 +360,27 @@
           const msgs = (result.whatsapp || []).filter((m) => m.node === id);
           lines.push(`${list(ins)} ${ins.length === 1 ? 'got' : 'each got'} a WhatsApp reply on their own phone number (the WhatsApp node sent ${msgs.length === 1 ? 'a message' : `${msgs.length} messages`}).` +
             (msgs[0] ? ` The first one, to ${msgs[0].to}, said: ${quote(msgs[0].text)}` : ''));
+          break;
+        }
+        case 'switch': {
+          const names = ['r1', 'r2', 'r3'].map((port, i) => [port, p['v' + (i + 1)]]).filter(([, v]) => String(v ?? '').trim());
+          const parts = names.map(([port, v]) => `"${v}": ${list(io.out[port] || [])}`);
+          const fb = io.out.fallback || [];
+          lines.push(`Then every entry was sorted by its ${p.field} into separate roads, like a post office sorting letters by city (a Switch node with rules). ` +
+            parts.join('; ') + (fb.length ? `; anything else went to the leftovers road (the fallback output): ${list(fb)}.` : '.'));
+          break;
+        }
+        case 'merge':
+          lines.push(`The separate roads joined back into one (a Merge node, in Append mode): ${count(ins.length)} carried on together.`);
+          break;
+        case 'ai': {
+          const calls = (result.ai || []).filter((a) => a.node === id);
+          const c = calls[0];
+          if (!c) break;
+          lines.push(`Next, an AI read each entry (the AI Agent node, powered by a chat model). It followed your instructions (the system message) and only saw what you put in the prompt (the user message)` +
+            (c.blind ? ', which was the same text for everyone, so it never saw the actual entry.' : `. For ${who(ins[0] || {})} it wrote: ${quote(String(c.output).slice(0, 140))}`) +
+            ' Its answer was saved in a new field called output.');
+          if (calls.some((a) => a.madeUp)) lines.push('Careful: for at least one question the AI did not have the facts, so it guessed with confidence (a hallucination). Real AI does this too.');
           break;
         }
         case 'sheets':

@@ -90,6 +90,48 @@
         'Real n8n needs a free Meta developer app with WhatsApp added, plus an access token.',
       ],
     },
+    switch: {
+      icon: '🚦', title: 'Switch',
+      n8n: 'Switch (Mode: Rules)',
+      analogy: 'A post office sorting desk. Each letter goes into the bin for its city, and anything unusual goes into the "other" bin.',
+      goesIn: 'Items from the node before it.',
+      comesOut: 'One output per rule, plus a fallback output for items that match no rule.',
+      summary: 'Sorts items into several roads by the value of one field. Like many IF nodes in one.',
+      points: [
+        'Pick the field to look at, then type a value for each rule (up to 3 here; real n8n allows many more).',
+        'The first rule that matches wins. Text comparisons ignore capital letters.',
+        'Items that match no rule go to the fallback output (in n8n: Options > Fallback Output > Extra Output).',
+        'Use IF for yes/no questions, Switch when there are three or more kinds of item.',
+      ],
+    },
+    merge: {
+      icon: '🔗', title: 'Merge',
+      n8n: 'Merge (Mode: Append)',
+      analogy: 'Two lanes of traffic joining into one road.',
+      goesIn: 'Items from two or more roads.',
+      comesOut: 'All of them together, on one road.',
+      summary: 'Joins separate branches back together so the next steps only need to be built once.',
+      points: [
+        'Append mode simply puts all the items from every input into one list.',
+        'Without Merge you would build the same ending (like "save to Sheets") twice.',
+        'Real n8n has more modes, like Combine (match items by a field), for later.',
+      ],
+    },
+    ai: {
+      icon: '🤖', title: 'AI Agent',
+      n8n: 'AI Agent (with a Chat Model attached, e.g. Google Gemini)',
+      analogy: 'A smart new assistant. Brilliant with words, but only knows what you tell it, and sometimes guesses with confidence.',
+      goesIn: 'Items from the node before it.',
+      comesOut: 'The same items, with the AI\'s answer added in a field called output.',
+      summary: 'Reads each item and writes an answer: sorts, replies, summarises, using your instructions.',
+      points: [
+        'Instructions (system message): its job and rules, the same for every item. Put facts and "if you don\'t know, say so" here.',
+        'Prompt (user message): what it works on. Use an expression like {{review}} so it sees each item. In n8n: {{ $json.review }}.',
+        'The answer arrives as {{output}}, ready for the next node.',
+        'Real AI gives slightly different words each time and can make things up. Always test, and keep a human in the loop for anything important.',
+        'In the game the AI is pretend and predictable. In n8n you attach a real Chat Model (Gemini has a free tier).',
+      ],
+    },
   };
 
   NQ.GLOSSARY = [
@@ -117,6 +159,15 @@
     ['Status code', 'A number in the answer that says how it went: 200 OK, 401 no key, 404 wrong address, 405 wrong method.'],
     ['Webhook', 'A web address n8n gives you. When another app sends data to it, your workflow starts.'],
     ['JSON', 'The text format apps use to swap data, and how n8n saves whole workflows (copy, paste, import).'],
+    ['$json', 'In real n8n, the item currently being worked on. {{ $json.name }} means "this item\'s name". The game\'s short form is {{name}}.'],
+    ['Switch', 'A node that sorts items into several roads by one field, plus a fallback road for the rest.'],
+    ['Merge', 'A node that joins separate roads back into one.'],
+    ['AI Agent', 'The n8n node that uses an AI chat model to read, sort, reply or decide.'],
+    ['System message', 'The AI\'s standing instructions: its job, its rules and the facts it may use.'],
+    ['Prompt', 'The text you give the AI to work on, usually built from the item with an expression.'],
+    ['Hallucination', 'When an AI confidently makes something up. Prevent it by giving facts and telling it to admit when it does not know.'],
+    ['Fallback', 'The Switch output for items that match none of the rules.'],
+    ['Execution', 'One run of a workflow. In n8n you can open past executions to see exactly what happened.'],
   ];
 
   if (typeof module !== 'undefined' && module.exports) module.exports = NQ;
