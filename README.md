@@ -21,11 +21,13 @@ Node Quest is a free browser game that teaches n8n-style automation from zero: t
 | **Arena** | A new **daily challenge** and endless **random challenges**. Random data, a timer, and 1 to 3 stars. |
 | **Workshop** | Real builds with a downloadable **n8n workflow (.json)**, a setup checklist and a "how to sell this" card. Lead Finder, AI Chatbot, Appointment Bot, WhatsApp Auto-Reply Bot, Google Places Lead Finder, Instant New-Lead Alert, AI Review Replies. Each page has **✅ Check my n8n version**. |
 | **✅ Check my workflow** | Paste a workflow copied or exported from real n8n. Nody checks the wiring, triggers, leftover `PASTE_` placeholders, missing accounts, keys typed into fields, Fixed-mode `{{ }}` and game-style expressions, then offers to ask Master how to fix them. Runs in the browser; nothing is uploaded. |
-| **{ } n8n syntax** | Shows every expression the real n8n way, `{{ $json.name }}`, or the short game way, `{{name}}`. Both work when you type them. On by default in the advanced tracks. |
-| **📸 n8n guide** | A picture guide (simplified drawings of the n8n editor) for importing a workflow (paste or Import from File, credentials, placeholders, Execute, Activate) and exporting one (Download, copy nodes, what a file does not contain). Every picture has an "Ask Master about this step" button. |
+| **{ } Expression style** (⚙ Settings) | Shows every expression the real n8n way, `{{ $json.name }}`, or the short game way, `{{name}}`. Both work when you type them. On by default in the advanced tracks. |
+| **📸 n8n guide** (❓ Help) | A picture guide (simplified drawings of the n8n editor) for importing a workflow (paste or Import from File, credentials, placeholders, Execute, Activate) and exporting one (Download, copy nodes, what a file does not contain). Every picture has an "Ask Master about this step" button. |
 | **Certificate** | Clear every core level and download a certificate image. |
 
-Also: a glossary, a data inspector (see what went into and out of every node), sound effects, confetti, XP ranks, voice narration, and a full view mode (press **F**).
+**The top bar** stays small: your rank, a **⛶ full view** button (or press **F**), **❓ Help** (n8n guide & checker, glossary, replay intro) and **⚙ Settings** (sound effects, Nody's voice, expression style, reset progress). Every menu item says what it does. The level row shows one track at a time: the **track button** at its start switches between Academy, Practice, Master and the rest, with your progress and what unlocks each one. New players get a one-time pointer to all three.
+
+Also: a data inspector (see what went into and out of every node), confetti and XP ranks.
 
 ### AI Agents: the AI only knows what you tell it
 ![An AI Agent lesson: Nody explains the run, and the inspector shows what the AI read and answered](docs/ai-agents.png)

@@ -146,7 +146,7 @@ code { background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
 body.full-view .layout { max-width: none; padding: 12px; grid-template-columns: 380px 1fr; }
 body.full-view .brand small, body.full-view .tip { display: none; }
 body.full-view .canvas { height: 78vh; }
-body.full-view .top { position: sticky; top: 0; z-index: 5; }
+body.full-view .top { position: sticky; top: 0; z-index: 20; }
 .listen { margin-top: 8px; }
 
 /* ---------- Make it feel alive ---------- */
@@ -439,7 +439,7 @@ body.dragging .guide, body.dragging .guide-bubble { pointer-events: none; }
   .brand small { display: none; }
   .top > button.ghost { padding: 4px 8px; font-size: 12px; }
   #levels { order: 10; width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
-  #levels .pill, #levels .group { flex: none; }
+  #levels .pill, #levels .track-menu { flex: none; }
   .layout { padding: 10px; gap: 12px; }
   .brief { position: static; max-height: none; }
   .toolbar { flex-wrap: wrap; gap: 8px; }
@@ -450,3 +450,43 @@ body.dragging .guide, body.dragging .guide-bubble { pointer-events: none; }
   .predict-opts { grid-template-columns: 1fr 1fr; }
   .ask-panel { width: calc(100vw - 20px); right: 10px; }
 }
+
+/* ---------- top bar: Help and Settings menus, track picker, first-visit hint ---------- */
+.menu { position: relative; }
+.menu > summary { list-style: none; cursor: pointer; user-select: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > summary::after { content: " ▾"; font-size: 10px; opacity: .7; }
+.menu[open] > summary { color: var(--text); border-color: var(--accent); }
+.top .icon-btn { font-size: 15px; padding: 2px 9px; line-height: 1.4; }
+.menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 300px; max-height: 70vh; overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,.5);
+  animation: pop-in .15s ease-out; }
+.menu-panel hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; }
+.menu-title { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; padding: 4px 10px 6px; }
+.menu-item { display: flex; flex-wrap: wrap; align-items: baseline; width: 100%; text-align: left; background: transparent; border: 0;
+  color: var(--text); border-radius: 7px; padding: 7px 10px; font-size: 14px; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--panel2); outline: none; }
+.menu-item small { flex: 1 1 100%; color: var(--muted); font-size: 12px; line-height: 1.35; margin-top: 2px; }
+.menu-item .state { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--ok); }
+.menu-item.danger { color: var(--bad); }
+.menu-item.current { background: var(--panel2); box-shadow: inset 3px 0 0 var(--accent); }
+.menu-item.locked { opacity: .6; }
+.menu-item.locked .state { color: var(--muted); }
+#levels .track-menu { flex: none; margin-right: 6px; }
+#levels .track-menu .menu-panel { left: 0; right: auto; width: 340px; }
+.track-btn { background: var(--panel2); border: 1px solid var(--accent); color: var(--text); border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: 600; }
+.track-btn:hover { filter: brightness(1.15); }
+.menu-hint { position: fixed; right: 16px; top: calc(var(--head-h, 80px) + 8px); z-index: 70; width: 320px; background: #fff; color: #1a1d26;
+  border-radius: 14px; padding: 10px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 14px; line-height: 1.45; animation: pop-in .3s cubic-bezier(.3,1.6,.5,1); }
+.menu-hint::before { content: ""; position: absolute; top: -7px; right: 60px; border: 8px solid transparent; border-top: 0; border-bottom-color: #fff; }
+.menu-hint p { margin: 2px 0 8px; }
+.menu-hint strong { color: #d9381e; }
+@media (max-width: 700px) {
+  .menu-panel { position: fixed; left: 10px; right: 10px; top: auto; width: auto; }
+  #levels .track-menu .menu-panel { width: auto; }
+  .menu-hint { left: 10px; right: 10px; width: auto; }
+}
+/* the header's menus must open above the canvas and its nodes; while one is open,
+   lift it above Nody's bubble (60) and the Ask panel (70) too */
+.top { position: relative; z-index: 20; }
+.top.menu-open { z-index: 90; }

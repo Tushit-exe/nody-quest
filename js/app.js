@@ -26,6 +26,7 @@
   const resultsBox = document.getElementById('results');
   const inspectorBox = document.getElementById('inspector');
   const boardEl = document.querySelector('.board');
+  const topBarEl = document.querySelector('.top');
   const layoutEl = document.querySelector('.layout');
   let svg = null;
 
@@ -115,32 +116,72 @@
       h('span', { class: 'rank-bar' }, h('i', { style: `width:${r.pct}%` })));
   }
 
-  const GROUPS = { lesson: 'Academy', practice: 'Practice', master: 'Master', pro: 'n8n Pro', skills: 'More Skills', ai: 'AI Agents', arena: 'Arena', workshop: 'Workshop' };
+  const GROUPS = { lesson: 'Academy', practice: 'Practice', master: 'Master', pro: 'n8n Pro', skills: 'More Skills', ai: 'AI Agents', arena: 'Arena', workshop: 'Workshop', doctor: 'Doctor' };
+  const TRACK_ICON = { lesson: '📘', practice: '🧩', master: '👑', pro: '🌐', skills: '🔧', ai: '🤖', arena: '🎲', workshop: '🛠', doctor: '🩺' };
+  const TRACK_INFO = {
+    lesson: 'Nody walks you through every node, step by step.',
+    practice: 'Puzzles on your own, with a hint if you need one.',
+    master: 'Boss levels: chained IFs and merged paths.',
+    pro: 'Talk to other apps with HTTP Request and API keys.',
+    skills: 'Switch, Merge, fix broken workflows, predict the output.',
+    ai: 'The AI Agent node, prompts and stopping hallucinations.',
+    arena: 'A daily challenge and random ones, with a timer and stars.',
+    workshop: 'Real n8n workflows you can download and sell.',
+    doctor: 'Paste a workflow from real n8n and get it checked.',
+  };
+  // pill tooltips: what opens this level; track list: what opens the track
+  const lockHint = (t) => (EXTRA_TIERS.includes(t) ? 'finish the Academy, then the earlier levels in this group'
+    : t === 'workshop' ? 'finish the Master Level or the matching n8n Pro lesson to unlock'
+    : t === 'arena' ? 'finish the Master Level to unlock' : 'finish the level before it to unlock');
+  const TRACK_LOCK = { practice: 'Finish the Academy to unlock.', master: 'Finish Practice to unlock.', pro: 'Finish the Academy to unlock.',
+    skills: 'Finish the Academy to unlock.', ai: 'Finish the Academy to unlock.', arena: 'Finish the Master Level to unlock.',
+    workshop: 'Finish the Master Level or an n8n Pro build lesson to unlock.' };
+  const TRACKS = [...new Set(LEVELS.map(tierOf))];
+  function levelLabel(L, t, n) {
+    if (t === 'lesson') return String(n - 1);
+    if (t === 'arena') return L.daily ? '📅 Daily' : '🎲 Random';
+    const prefix = { practice: 'P', master: 'M', pro: 'N', ai: 'A', skills: 'S' }[t];
+    return prefix ? prefix + n : L.icon;
+  }
+  function trackPicker() {
+    const view = state.viewTrack;
+    const stats = (t) => {
+      const idx = LEVELS.map((L, i) => i).filter((i) => tierOf(LEVELS[i]) === t);
+      return { idx, done: idx.filter((i) => state.solved.includes(LEVELS[i].id)).length, open: idx.some(isUnlocked) };
+    };
+    const cur = stats(view);
+    const rows = TRACKS.map((t) => {
+      const s = stats(t);
+      const count = t === 'arena' || t === 'doctor' ? '' : `${s.done}/${s.idx.length}`;
+      return h('button', {
+        type: 'button', role: 'menuitem', class: 'menu-item track-row' + (t === view ? ' current' : '') + (s.open ? '' : ' locked'),
+        onclick: () => { state.viewTrack = t; renderLevelBar(); },
+      }, `${TRACK_ICON[t] || '•'} ${GROUPS[t] || t}`, count || !s.open ? h('span', { class: 'state' }, s.open ? count : '🔒') : null,
+      h('small', {}, (TRACK_INFO[t] || '') + (s.open ? '' : ' 🔒 ' + (TRACK_LOCK[t] || 'Locked for now.'))));
+    });
+    const sumCount = view === 'arena' || view === 'doctor' ? '' : ` · ${cur.done}/${cur.idx.length}`;
+    const d = h('details', { class: 'menu track-menu' },
+      h('summary', { class: 'track-btn', title: 'Switch track: Academy, Practice, Master and more' }, `${TRACK_ICON[view] || ''} ${GROUPS[view] || view}${sumCount}`),
+      h('div', { class: 'menu-panel', role: 'menu' }, h('div', { class: 'menu-title' }, 'Tracks'), rows));
+    return d;
+  }
   function renderLevelBar() {
     paintRank();
-    const kids = [];
-    let last = null;
-    const count = { lesson: 0, practice: 0, master: 0, pro: 0, ai: 0, skills: 0 };
+    if (!state.viewTrack) state.viewTrack = tierOf(level());
+    const kids = [trackPicker()];
+    const count = {};
     LEVELS.forEach((L, i) => {
       const t = tierOf(L);
-      if (t !== last) { kids.push(h('span', { class: 'group' }, GROUPS[t])); last = t; }
-      let label;
-      if (t === 'lesson') label = String(count.lesson++);
-      else if (t === 'practice') label = 'P' + ++count.practice;
-      else if (t === 'master') label = 'M' + ++count.master;
-      else if (t === 'pro') label = 'N' + ++count.pro;
-      else if (t === 'ai') label = 'A' + ++count.ai;
-      else if (t === 'skills') label = 'S' + ++count.skills;
-      else if (t === 'arena') label = L.daily ? '📅 Daily' : '🎲 Random';
-      else label = L.icon;
+      count[t] = (count[t] || 0) + 1;
+      if (t !== state.viewTrack) return;
       const stars = t === 'arena' ? loadStars()[L.daily ? L.id + ':' + NQ.dailySeed() : L.id] : 0;
       kids.push(h('button', {
         type: 'button',
-        title: L.title + (isUnlocked(i) ? '' : EXTRA_TIERS.includes(t) ? ' (finish the Academy, then the earlier levels in this group)' : t === 'workshop' ? ' (finish the Master Level or the matching n8n Pro lesson to unlock)' : ' (finish the Master Level to unlock)'),
+        title: L.title + (isUnlocked(i) ? '' : ` (${lockHint(t)})`),
         class: 'pill' + (i === state.index ? ' current' : '') + (state.solved.includes(L.id) ? ' done' : '') + (t === 'master' ? ' master' : '') + (t === 'arena' ? ' arena' : '') + (EXTRA_TIERS.includes(t) ? ' pro ' + t : ''),
         disabled: isUnlocked(i) ? false : 'disabled',
         onclick: () => loadLevel(i),
-      }, label, stars ? ' ' + '★'.repeat(stars) : ''));
+      }, levelLabel(L, t, count[t]), stars ? ' ' + '★'.repeat(stars) : ''));
     });
     document.getElementById('levels').replaceChildren(...kids);
     paintCert();
@@ -243,7 +284,8 @@
   }
   function paintSyntax() {
     const b = document.getElementById('syntaxBtn');
-    if (b) b.textContent = realMode() ? '{ } n8n syntax' : '{ } Game syntax';
+    const st = b && b.querySelector('.state');
+    if (st) st.textContent = realMode() ? 'n8n' : 'Game';
   }
 
   /* ---------- Predict the output: answer first, then watch it run ---------- */
@@ -1242,6 +1284,7 @@
     }
   }
 
+    state.viewTrack = null;
   function setupGlossary() {
     const dlg = document.getElementById('glossary');
     const list = document.getElementById('glossaryList');
@@ -1276,11 +1319,11 @@
 
   /* ---------- voice toggle and full view ---------- */
   const sfxBtn = document.getElementById('sfxBtn');
-  const paintSfx = () => { sfxBtn.textContent = NQ.sfxEnabled() ? '🎵 Sounds on' : '🔕 Sounds off'; };
+  const paintSfx = () => { sfxBtn.querySelector('.state').textContent = NQ.sfxEnabled() ? 'On' : 'Off'; };
   sfxBtn.addEventListener('click', () => { NQ.setSfx(!NQ.sfxEnabled()); paintSfx(); NQ.sfx('pop'); });
   paintSfx();
   const muteBtn = document.getElementById('muteBtn');
-  const paintMute = () => { muteBtn.textContent = state.voiceOn ? '🔊 Voice on' : '🔇 Voice off'; };
+  const paintMute = () => { muteBtn.querySelector('.state').textContent = state.voiceOn ? 'On' : 'Off'; };
   state.voiceOn = false; if (NQ.isMuted()) NQ.setMuted(false); // autoplay only after the first click (browsers block it before)
   muteBtn.addEventListener('click', () => {
     state.voiceOn = !state.voiceOn;
@@ -1292,7 +1335,7 @@
 
   const fullBtn = document.getElementById('fullBtn');
   // full view pins the header, so the pinned panels must start below it
-  const topBar = document.querySelector('.top');
+  const topBar = topBarEl;
   function syncStickyTop() {
     const pinned = document.body.classList.contains('full-view');
     document.documentElement.style.setProperty('--head-h', topBar.offsetHeight + 'px');
@@ -1302,7 +1345,9 @@
   function setFull(on) {
     document.body.classList.toggle('full-view', on);
     syncStickyTop();
-    fullBtn.textContent = on ? '⤢ Exit full view' : '⛶ Full view';
+    fullBtn.textContent = on ? '⤢' : '⛶';
+    fullBtn.title = on ? 'Exit full view (Esc)' : 'Full view (F)';
+    fullBtn.setAttribute('aria-label', on ? 'Exit full view' : 'Full view');
     if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
     } else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1319,13 +1364,54 @@
   setupCert();
   (function intro() {
     const el = document.getElementById('intro');
+  setupMenus();
+
+  /* ---------- Help and Settings menus in the top bar ---------- */
+  function setupMenus() {
+    const all = () => document.querySelectorAll('.top details.menu');
+    const closeAll = (except) => all().forEach((d) => { if (d !== except) d.open = false; });
+    // one menu open at a time (the track picker is rebuilt on render, so listen on the header)
+    const sync = () => topBarEl.classList.toggle('menu-open', [...all()].some((d) => d.open));
+    topBarEl.addEventListener('toggle', (e) => {
+      if (e.target.matches && e.target.matches('details.menu') && e.target.open) { closeAll(e.target); dismissHint(); }
+      sync();
+    }, true);
+    // close the other menus straight away (toggle events arrive a moment later)
+    document.addEventListener('click', (e) => closeAll(e.target.closest('details.menu')));
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const open = [...all()].find((d) => d.open);
+      if (open) { open.open = false; open.querySelector('summary').focus(); e.stopImmediatePropagation(); } // don't also leave full view
+    });
+    // actions close their menu; on/off switches stay open so you can see the new state
+    topBarEl.addEventListener('click', (e) => {
+      const item = e.target.closest('.menu-item');
+      if (item && !item.classList.contains('toggle')) { const d = item.closest('details'); if (d) d.open = false; }
+    });
+  }
+
+  /* ---------- a one-time pointer to the menus for new players ---------- */
+  const HINT_KEY = 'nq-menu-hint';
+  let hintEl = null;
+  function dismissHint() {
+    if (hintEl) { hintEl.remove(); hintEl = null; }
+    try { localStorage.setItem(HINT_KEY, '1'); } catch (e) { /* no storage */ }
+  }
+  function menuHint() {
+    let seen = false;
+    try { seen = localStorage.getItem(HINT_KEY) === '1'; } catch (e) { /* no storage */ }
+    if (seen || hintEl) return;
+    hintEl = h('div', { class: 'menu-hint', role: 'note' },
+      h('p', {}, h('strong', {}, 'New here? '), '❓ Help has the n8n guide and the glossary. ⚙ Settings has sound, Nody\'s voice and expression style.'),
+      h('p', {}, 'The ', h('strong', {}, 'track button'), ' at the start of the level row switches between Academy, Practice and more.'),
+      h('div', { class: 'guide-actions' }, h('button', { type: 'button', class: 'run', onclick: dismissHint }, 'Got it')));
+    document.body.append(hintEl);
+  }
     const logo = el.querySelector('.big-logo');
     if (logo) logo.replaceWith(NQ.nody('huge'));
     let seen = false;
     try { seen = sessionStorage.getItem('nq-intro') === '1'; } catch (e) { /* no storage */ }
-    if (seen) return;
-    el.hidden = false;
-    const go = () => { el.hidden = true; try { sessionStorage.setItem('nq-intro', '1'); } catch (e) { /* no storage */ } NQ.sfx('pop'); };
+    const go = () => { el.hidden = true; try { sessionStorage.setItem('nq-intro', '1'); } catch (e) { /* no storage */ } NQ.sfx('pop'); menuHint(); };
     document.getElementById('introGo').addEventListener('click', go);
     document.addEventListener('keydown', (e) => { if (!el.hidden && e.key === 'Enter') go(); });
     const hasProgress = state.solved.length > 0;
@@ -1353,3 +1439,9 @@
   }
   loadLevel(start);
 })();
+    document.getElementById('replayIntro').addEventListener('click', () => {
+      document.getElementById('introGo').textContent = state.solved.length ? 'Continue' : 'Start';
+      el.hidden = false;
+    });
+    if (seen) { menuHint(); return; }
+    el.hidden = false;

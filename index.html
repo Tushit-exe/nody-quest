@@ -29,14 +29,26 @@
     <div class="brand"><span class="logo">&#11041;</span> Node Quest <small>learn workflow automation by playing</small></div>
     <nav id="levels" aria-label="Levels"></nav>
     <div id="rank" class="rank" title="Your progress"></div>
-    <button id="sfxBtn" class="ghost" type="button" title="Sound effects">🎵 Sounds</button>
-    <button id="muteBtn" class="ghost" type="button" title="Toggle voice">🔊 Voice</button>
-    <button id="fullBtn" class="ghost" type="button" title="Full view (F)">⛶ Full view</button>
     <button id="certBtn" class="ghost cert-btn" type="button" hidden>🎓 Certificate</button>
-    <button id="syntaxBtn" class="ghost" type="button" title="Show expressions the short game way {{name}} or the real n8n way {{ $json.name }}">{ } Game syntax</button>
-    <button id="guideBtn" class="ghost" type="button" title="How to import and export workflows in n8n, with pictures">📸 Guide &amp; checker</button>
-    <button id="glossaryBtn" class="ghost" type="button">📖 Glossary</button>
-    <button id="resetProgress" class="ghost" type="button">Reset progress</button>
+    <button id="fullBtn" class="ghost icon-btn" type="button" title="Full view (F)" aria-label="Full view">⛶</button>
+    <details class="menu" id="helpMenu">
+      <summary class="ghost">❓ Help</summary>
+      <div class="menu-panel" role="menu">
+        <button id="guideBtn" class="menu-item" type="button" role="menuitem">📸 n8n guide &amp; checker<small>Import or export workflows in real n8n, with pictures. Check a workflow you built.</small></button>
+        <button id="glossaryBtn" class="menu-item" type="button" role="menuitem">📖 Glossary<small>What trigger, node, item and expression mean.</small></button>
+        <button id="replayIntro" class="menu-item" type="button" role="menuitem">👋 Replay intro<small>See the welcome screen and the parts of the game again.</small></button>
+      </div>
+    </details>
+    <details class="menu" id="settingsMenu">
+      <summary class="ghost">⚙ Settings</summary>
+      <div class="menu-panel" role="menu">
+        <button id="sfxBtn" class="menu-item toggle" type="button" role="menuitem">🎵 Sound effects <span class="state"></span><small>Clicks, wins and confetti sounds.</small></button>
+        <button id="muteBtn" class="menu-item toggle" type="button" role="menuitem">🔊 Nody's voice <span class="state"></span><small>Nody reads each step out loud.</small></button>
+        <button id="syntaxBtn" class="menu-item toggle" type="button" role="menuitem">{ } Expression style <span class="state"></span><small>Short game way {{name}} or real n8n way {{ $json.name }}. Both work when you type.</small></button>
+        <hr>
+        <button id="resetProgress" class="menu-item danger" type="button" role="menuitem">↺ Reset progress<small>Wipes every solved level. Asks first.</small></button>
+      </div>
+    </details>
   </header>
 
   <main class="layout">
