@@ -1,4 +1,4 @@
-/* Picture guide: how to import a Node Quest workflow into n8n, and how to export or share one.
+/* Picture guide: how to import a Nody Quest workflow into n8n, and how to export or share one.
    The pictures are simplified drawings of the n8n editor (inline SVG, no image files). */
 (function () {
   'use strict';
@@ -44,8 +44,8 @@
   const IMPORT = [
     {
       title: 'Get the workflow file',
-      text: 'In a Node Quest Workshop build, click **⬇ Download n8n workflow (.json)**. Or click **Copy JSON** to copy the whole workflow as text, which is the fastest way in.',
-      svg: () => `<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="Node Quest download buttons">${rect(0, 0, W, HH, '#171a22')}
+      text: 'In a Nody Quest Workshop build, click **⬇ Download n8n workflow (.json)**. Or click **Copy JSON** to copy the whole workflow as text, which is the fastest way in.',
+      svg: () => `<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="Nody Quest download buttons">${rect(0, 0, W, HH, '#171a22')}
         ${rect(30, 24, 500, 252, '#1a1d26', 'stroke="#2d3345"')}${text(54, 60, '🔎 Lead Finder', 18, '#e8ebf2', 'font-weight="700"')}
         ${text(54, 86, 'Finds local businesses with no website…', 12, '#8b93a7')}
         ${btn(54, 120, 250, '⬇ Download n8n workflow (.json)', true)}${btn(316, 120, 110, 'Copy JSON')}
@@ -83,14 +83,14 @@
     },
     {
       title: 'Fill in the placeholders',
-      text: 'Node Quest workflows mark everything you must change with **PASTE_…**: your sheet URL, phone number ID, email address. Open each node and replace them with your real values.',
+      text: 'Nody Quest workflows mark everything you must change with **PASTE_…**: your sheet URL, phone number ID, email address. Open each node and replace them with your real values.',
       svg: () => editor(`${rect(70, 70, 420, 70, '#1d2130', 'stroke="#3a4157"')}${text(86, 94, 'Document (By URL)', 11, '#8b93a7')}
         ${rect(86, 102, 388, 26, '#262b3a', 'stroke="#ff6b6b"')}${text(96, 119, 'PASTE_YOUR_GOOGLE_SHEET_URL_HERE', 11, '#ff9a8c')}${ring(86, 102, 388, 26, 6)}
         ${arrow(280, 150, 280, 180)}${rect(86, 190, 388, 26, '#262b3a', 'stroke="#3ddc97"')}${text(96, 207, 'https://docs.google.com/spreadsheets/d/1AbC…', 11, '#3ddc97')}`, { label: 'Replacing a placeholder' }),
     },
     {
       title: 'Test it once',
-      text: 'Click **Execute workflow** at the bottom. Each node gets a green **✓** and a count of items. Click any node to see the data that went in and out, just like the inspector in Node Quest.',
+      text: 'Click **Execute workflow** at the bottom. Each node gets a green **✓** and a count of items. Click any node to see the data that went in and out, just like the inspector in Nody Quest.',
       svg: () => editor(`${flow3(90, { ok: true, items: '1 item', last: { ok: true, items: '3 items' } })}
         ${btn(W / 2 - 50, HH - 50, 140, '▶ Execute workflow', true)}${ring(W / 2 - 50, HH - 50, 140, 26, 7)}`, { label: 'Executing the workflow' }),
     },
@@ -147,7 +147,7 @@
   const NEXT = [
     ['1. Get your own n8n', 'Easiest: an **n8n Cloud** free trial at n8n.io (nothing to install). Free forever: run it on your computer with `npx n8n` (needs Node.js) or Docker, then open http://localhost:5678. For clients, host it on a small cloud server or use n8n Cloud.'],
     ['2. Rebuild one Workshop build for real', 'Pick the one closest to a business you know. Import it with the picture guide, connect the accounts, and run it with real data. Then paste it into the **✅ Check my workflow** tab here.'],
-    ['3. Build one from scratch', 'Take a Node Quest lesson you liked and build it in n8n without importing anything. Remember the real expression form: `{{ $json.name }}`. Getting stuck here is where the real learning happens.'],
+    ['3. Build one from scratch', 'Take a Nody Quest lesson you liked and build it in n8n without importing anything. Remember the real expression form: `{{ $json.name }}`. Getting stuck here is where the real learning happens.'],
     ['4. Steal like a pro', 'Browse the free template library at **n8n.io/workflows**. Import a template, run it, and read every node to see how it works.'],
     ['5. Learn to debug', 'In n8n, open **Executions** to see every past run, node by node, just like the inspector here. When something fails, read the error, fix one thing, run again.'],
     ['6. Ask for help', 'The **n8n community forum** (community.n8n.io) and the official docs (docs.n8n.io) answer almost everything. Master can help too.'],
@@ -270,14 +270,14 @@
 
   function nextTab() {
     const wrap = el('div', 'next-steps');
-    wrap.append(el('p', 'muted', 'Finished the game, or just curious? This is the path from Node Quest to building automations for real, and for money.'));
+    wrap.append(el('p', 'muted', 'Finished the game, or just curious? This is the path from Nody Quest to building automations for real, and for money.'));
     for (const [t, body] of NEXT) {
       const c = el('article', 'guide-card next-card', `<div class="guide-text"><h4>${esc(t)}</h4><p>${rich(body).replace(/`([^`]+)`/g, '<code>$1</code>')}</p></div>`);
       wrap.append(c);
     }
     const ask = el('button', 'ghost', '❓ Ask Master what to learn next');
     ask.type = 'button';
-    ask.addEventListener('click', () => { dlg.close(); if (NQ.askMaster) NQ.askMaster('I have been learning with Node Quest. What should I build next in real n8n, and how do I find my first client?'); });
+    ask.addEventListener('click', () => { dlg.close(); if (NQ.askMaster) NQ.askMaster('I have been learning with Nody Quest. What should I build next in real n8n, and how do I find my first client?'); });
     wrap.append(ask);
     return wrap;
   }

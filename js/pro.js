@@ -1,4 +1,4 @@
-/* Node Quest "n8n Pro": guided lessons on talking to other apps (HTTP Request, URLs, methods,
+/* Nody Quest "n8n Pro": guided lessons on talking to other apps (HTTP Request, URLs, methods,
    API keys, query parameters) and two sellable builds (Lead Finder, WhatsApp Auto-Reply Bot).
    They use the game's pretend API (js/mockapi.js) and mock data, then show the real n8n settings. */
 (function () {

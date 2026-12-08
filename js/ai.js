@@ -1,4 +1,4 @@
-/* Node Quest "AI Agents": what AI can do inside a workflow, using a pretend, predictable AI
+/* Nody Quest "AI Agents": what AI can do inside a workflow, using a pretend, predictable AI
    (js/mockai.js). The habits are the real ones: clear instructions, the item's data in the
    prompt, facts plus "say you are not sure" to stop made-up answers, and a human checking drafts. */
 (function () {

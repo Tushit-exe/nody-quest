@@ -1,4 +1,4 @@
-/* Node Quest Workflow Doctor: reads a workflow built in real n8n (copied from the canvas or
+/* Nody Quest Workflow Doctor: reads a workflow built in real n8n (copied from the canvas or
    exported as .json), scores it, explains what to fix, and can repair the safe things itself.
    Pure functions, no network: nothing is uploaded. It reads the JSON only, so it cannot run the
    workflow or find logic bugs; the score is a health check, not a guarantee. */
@@ -33,7 +33,7 @@
     [/\bxox[abposr]-[A-Za-z0-9-]{10,}/, 'a Slack token'],
     [/\b\d{8,10}:[A-Za-z0-9_-]{35}\b/, 'a Telegram bot token'],
     [/\bAKIA[0-9A-Z]{16}\b/, 'an AWS access key'],
-    [/\bnqk_live_\w+/, 'the Node Quest practice key'],
+    [/\bnqk_live_\w+/, 'the Nody Quest practice key'],
   ];
   const KEY_NAME_RE = /(api[-_ ]?key|secret|password|passwd|token|authorization)$/i;
   const PLACEHOLDER_RE = /\bPASTE[_ ]|\bYOUR_[A-Z_]{3,}|\bREPLACE_ME\b|<your[ _-]/;
@@ -227,7 +227,7 @@
         const [label, ex] = found.game[0];
         const field = /\{\{\s*(\w+)/.exec(ex)[1];
         add('error', 'game-expr', n.name, `Uses the game shortcut ${ex}`,
-          `${label} uses ${ex}, which only works in Node Quest. Real n8n does not understand it and stops with an error.`,
+          `${label} uses ${ex}, which only works in Nody Quest. Real n8n does not understand it and stops with an error.`,
           `Write {{ $json.${field} }} instead.`, { lesson: 'l7-expressions', autofix: 'game-expr' });
       }
     }

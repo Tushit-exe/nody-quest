@@ -1,4 +1,4 @@
-/* Node Quest engine: runs a tiny workflow graph and checks the result. */
+/* Nody Quest engine: runs a tiny workflow graph and checks the result. */
 (function () {
   'use strict';
   const g = typeof window !== 'undefined' ? window : globalThis;

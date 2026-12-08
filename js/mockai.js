@@ -1,4 +1,4 @@
-/* Node Quest pretend AI: a small, predictable stand-in for a chat model, so AI lessons can be checked.
+/* Nody Quest pretend AI: a small, predictable stand-in for a chat model, so AI lessons can be checked.
    It behaves like real AI in the ways that matter for beginners:
    - it only knows what is in the instructions (system message) and the prompt,
    - if the prompt does not contain the item's data, it answers blindly,

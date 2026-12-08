@@ -1,4 +1,4 @@
-/* Node Quest levels. Each level ships with a reference solution that the tests verify. */
+/* Nody Quest levels. Each level ships with a reference solution that the tests verify. */
 (function () {
   'use strict';
   const g = typeof window !== 'undefined' ? window : globalThis;

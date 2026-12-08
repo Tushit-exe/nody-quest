@@ -1,4 +1,4 @@
-/* Node Quest Academy: guided lessons. Each step is checked against the live workflow state. */
+/* Nody Quest Academy: guided lessons. Each step is checked against the live workflow state. */
 (function () {
   'use strict';
   const g = typeof window !== 'undefined' ? window : globalThis;

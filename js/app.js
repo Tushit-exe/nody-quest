@@ -1,4 +1,4 @@
-/* Node Quest UI: guided coach, canvas, data inspector, run and check. */
+/* Nody Quest UI: guided coach, canvas, data inspector, run and check. */
 (function () {
   'use strict';
   const NQ = window.NQ;
@@ -467,7 +467,7 @@
     g.strokeStyle = RULE; g.lineWidth = 1; g.strokeRect(48, 48, W - 96, Hh - 96);
     g.textAlign = 'center';
     // header
-    g.fillStyle = ACCENT; g.font = `600 17px ${SANS}`; spaced(g, 'NODE QUEST', W / 2, 118, 7);
+    g.fillStyle = ACCENT; g.font = `600 17px ${SANS}`; spaced(g, 'NODY QUEST', W / 2, 118, 7);
     g.fillStyle = INK; g.font = `400 54px ${SERIF}`; g.fillText('Certificate of Completion', W / 2, 190);
     g.fillStyle = RULE; g.fillRect(W / 2 - 60, 214, 120, 1.5);
     g.fillStyle = MUTED; g.font = `italic 22px ${SERIF}`; g.fillText('This is to certify that', W / 2, 266);
@@ -478,7 +478,7 @@
     g.fillStyle = INK; g.fillText(who, W / 2, 350);
     g.fillStyle = RULE; g.fillRect(W / 2 - 280, 374, 560, 1);
     g.fillStyle = INK; g.font = `20px ${SANS}`;
-    g.fillText('has completed every Academy lesson, Practice level and Master challenge in Node Quest,', W / 2, 424);
+    g.fillText('has completed every Academy lesson, Practice level and Master challenge in Nody Quest,', W / 2, 424);
     g.fillText('demonstrating the ability to design and build n8n-style automation workflows.', W / 2, 454);
     g.fillStyle = MUTED; g.font = `500 14px ${SANS}`; spaced(g, CERT_SKILLS.join('  ·  ').toUpperCase(), W / 2, 500, 2);
     // footer: date (left), seal (centre), ID (right), each over a caption
@@ -500,7 +500,7 @@
     g.lineWidth = 2.5; hexagon(g, sx, sy, 17); g.stroke();
     g.fillStyle = ACCENT; g.font = `600 12px ${SANS}`; spaced(g, r.name.toUpperCase(), sx, 656, 2.5);
     g.fillStyle = MUTED; g.font = `13px ${SANS}`;
-    g.fillText('Node Quest is an unofficial fan project, not affiliated with n8n.', W / 2, Hh - 66);
+    g.fillText('Nody Quest is an unofficial fan project, not affiliated with n8n.', W / 2, Hh - 66);
   }
   function setupCert() {
     const dlg = document.getElementById('certDialog');
@@ -512,7 +512,7 @@
     document.getElementById('certClose').addEventListener('click', () => dlg.close());
     document.getElementById('certSave').addEventListener('click', () => {
       redraw();
-      const a = h('a', { href: document.getElementById('certCanvas').toDataURL('image/png'), download: 'node-quest-certificate.png' });
+      const a = h('a', { href: document.getElementById('certCanvas').toDataURL('image/png'), download: 'nody-quest-certificate.png' });
       document.body.append(a); a.click(); a.remove();
     });
   }

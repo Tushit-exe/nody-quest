@@ -1,4 +1,4 @@
-/* Node Quest Master Level: multi-step boss fights that combine everything. */
+/* Nody Quest Master Level: multi-step boss fights that combine everything. */
 (function () {
   'use strict';
   const g = typeof window !== 'undefined' ? window : globalThis;

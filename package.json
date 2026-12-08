@@ -1,5 +1,5 @@
 {
-  "name": "node-quest",
+  "name": "nody-quest",
   "version": "0.1.0",
   "description": "A browser game that teaches workflow automation (n8n-style) through puzzles.",
   "scripts": { "test": "node --test", "start": "npx serve ." },

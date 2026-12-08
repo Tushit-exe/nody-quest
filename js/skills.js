@@ -1,4 +1,4 @@
-/* Node Quest "More Skills": two more real n8n nodes (Switch, Merge), then puzzles that build the
+/* Nody Quest "More Skills": two more real n8n nodes (Switch, Merge), then puzzles that build the
    habits real builders need: "Fix it" (debug a broken workflow) and "Predict the output" (read a
    workflow before running it). */
 (function () {

@@ -1,4 +1,4 @@
-/* Node Quest Arena: endless generated challenges. The expected result is computed
+/* Nody Quest Arena: endless generated challenges. The expected result is computed
    by running a reference workflow, so every challenge is guaranteed solvable. */
 (function () {
   'use strict';

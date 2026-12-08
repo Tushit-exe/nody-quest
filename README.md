@@ -1,10 +1,10 @@
-# ⬡ Node Quest
+# ⬡ Nody Quest
 
 **Learn workflow automation by playing. Then build things people pay for.**
 
 ### ▶ [Play it free at nodyquest.tushitaudi.com](https://nodyquest.tushitaudi.com)
 
-Node Quest is a free browser game that teaches n8n-style automation from zero: triggers, IF nodes and expressions, then calling APIs with keys, AI agents, and real money-making builds like a lead finder and a WhatsApp bot. Nody the robot walks you through every step, an AI helper called Master answers questions, and a checker reviews the workflows you build in real n8n. No sign-up, no build step, no dependencies.
+Nody Quest is a free browser game that teaches n8n-style automation from zero: triggers, IF nodes and expressions, then calling APIs with keys, AI agents, and real money-making builds like a lead finder and a WhatsApp bot. Nody, a little coral blob, walks you through every step, an AI helper called Master answers questions, and the Workflow Doctor checks, scores and fixes the workflows you build in real n8n. No sign-up, no build step, no dependencies.
 
 ![Academy with Nody the guide](docs/academy.png)
 
@@ -19,11 +19,11 @@ Node Quest is a free browser game that teaches n8n-style automation from zero: t
 | **More Skills** (7 levels) | The **Switch** and **Merge** nodes, then puzzles that build real habits: **🔧 Fix it** (debug a broken workflow from its error messages) and **🔮 Predict the output** (read a workflow and call the result before it runs). |
 | **AI Agents** (3 lessons) | The **AI Agent** node with a pretend, predictable AI: instructions vs prompt, putting the item's data in the prompt, stopping **hallucinations** with facts plus "say you are not sure", and an **AI review-reply** build with a human approving drafts. |
 | **Arena** | A new **daily challenge** and endless **random challenges**. Random data, a timer, and 1 to 3 stars. |
-| **Workshop** | Real builds with a downloadable **n8n workflow (.json)**, a setup checklist and a "how to sell this" card. Lead Finder, AI Chatbot, Appointment Bot, WhatsApp Auto-Reply Bot, Google Places Lead Finder, Instant New-Lead Alert, AI Review Replies. Each page has **✅ Check my n8n version**. |
+| **Workshop** | Real builds with a downloadable **n8n workflow (.json)**, a setup checklist and a "how to sell this" card. Lead Finder, AI Chatbot, Appointment Bot, WhatsApp Auto-Reply Bot, Google Places Lead Finder, Instant New-Lead Alert, AI Review Replies. Each page has **🩺 Check it with the Doctor**. |
 | **🩺 Workflow Doctor** (❓ Help) | Paste or open a workflow copied or exported from real n8n. It gets a score from 0 to 100 and plain-English findings: keys typed into fields (masked in the report), broken or missing lines, game-style `{{name}}` and Fixed-mode `{{ }}` expressions, web requests without retry, open webhooks, missing error alerts, IF branches that go nowhere. Setup still to finish (`PASTE_` placeholders, accounts to connect) is listed separately and costs no points. **🪄 Fix it for me** repairs the safe things and gives you a fixed `.json` to import. Findings link to the lesson that teaches the fix, or to Ask Master. Runs in the browser; nothing is uploaded. |
 | **{ } Expression style** (⚙ Settings) | Shows every expression the real n8n way, `{{ $json.name }}`, or the short game way, `{{name}}`. Both work when you type them. On by default in the advanced tracks. |
 | **📸 n8n guide** (❓ Help) | A picture guide (simplified drawings of the n8n editor) for importing a workflow (paste or Import from File, credentials, placeholders, Execute, Activate) and exporting one (Download, copy nodes, what a file does not contain). Every picture has an "Ask Master about this step" button. |
-| **Certificate** | Clear every core level and download a certificate image. |
+| **🎓 Certificate** | Clear every core level and download a certificate with your name, the skills you learned, your rank and a certificate ID. |
 
 **The top bar** is one row: the **level button** (track and level, with ‹ › to step back and forward) opens every track and level with your progress and what unlocks each one; then your rank, a **⛶ full view** button (or press **F**), **❓ Help** (Workflow Doctor, n8n picture guide, glossary, replay intro) and **⚙ Settings** (sound effects, expression style, reset progress). Every menu item says what it does. New players get a one-time pointer to all three.
 
@@ -33,10 +33,10 @@ Also: a data inspector (see what went into and out of every node), confetti and 
 ![An AI Agent lesson: Nody explains the run, and the inspector shows what the AI read and answered](docs/ai-agents.png)
 
 ### Real builds to sell, ready to import into n8n
-![The AI Review Replies Workshop build with download, picture guide and checker buttons](docs/workshop.png)
+![The AI Review Replies Workshop build with download, picture guide and Doctor buttons](docs/workshop.png)
 
 ### 🩺 Workflow Doctor: check, score and fix the workflow you built in real n8n
-![The workflow checker flagging placeholders and missing accounts](docs/checker.png)
+![The Workflow Doctor scoring a workflow and listing what to fix](docs/checker.png)
 
 It reads the JSON only, so it cannot run the workflow or spot logic mistakes: treat the score as a health check, not a guarantee.
 
@@ -47,11 +47,14 @@ It reads the JSON only, so it cannot run the workflow or spot logic mistakes: tr
 ![Master level](docs/master.png)
 ![Arena](docs/arena.png)
 
+### A certificate when you finish
+![The Nody Quest certificate of completion](docs/certificate.png)
+
 ## Run it
 
 ```
-git clone https://github.com/Tushit-exe/node-quest.git
-cd node-quest
+git clone https://github.com/Tushit-exe/nody-quest.git
+cd nody-quest
 open index.html        # or just double-click it
 npm test               # 105 tests, Node 18+
 ```
@@ -99,7 +102,7 @@ Free-tier requests may be used by Google to improve its products, so the chat pa
 
 ## Analytics
 
-Each level has its own address (`/play/<level-id>`, rewritten to the game by `vercel.json`), so Vercel Web Analytics shows how many people reach each level: where learners drop off. It uses no cookies and collects no personal data. Turn it on once in the Vercel dashboard: project **node-quest** > **Analytics** > **Enable**. The script tag is already in `index.html`.
+Each level has its own address (`/play/<level-id>`, rewritten to the game by `vercel.json`), so Vercel Web Analytics shows how many people reach each level: where learners drop off. It uses no cookies and collects no personal data. Turn it on once in the Vercel dashboard: project **nody-quest** > **Analytics** > **Enable**. The script tag is already in `index.html`.
 
 ## Workshop honesty
 

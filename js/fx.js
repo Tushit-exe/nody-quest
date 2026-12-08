@@ -1,4 +1,4 @@
-/* Node Quest FX: soft synthesized sounds, confetti, XP rank, and the Nody mascot. */
+/* Nody Quest FX: soft synthesized sounds, confetti, XP rank, and the Nody mascot. */
 (function () {
   const NQ = (window.NQ = window.NQ || {});
   let sfxOn = true;

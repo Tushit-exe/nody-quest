@@ -1,4 +1,4 @@
-/* Node Quest's pretend internet: a tiny mock API at https://api.nodyquest.test
+/* Nody Quest's pretend internet: a tiny mock API at https://api.nodyquest.test
    (".test" is a reserved domain, so it can never clash with a real website).
    It behaves like a real one: GET and POST, query parameters, an API key header,
    and real status codes (200, 400, 401, 404, 405), so the HTTP lessons feel real. */

@@ -1,4 +1,4 @@
-/* Node Quest Workshop: real, useful builds. Each one ships an importable n8n workflow (JSON),
+/* Nody Quest Workshop: real, useful builds. Each one ships an importable n8n workflow (JSON),
    a setup checklist and a short "how to sell this" card. */
 (function () {
   'use strict';
@@ -14,7 +14,7 @@
   function leadFinder() {
     const names = ['Every Monday 9am', 'Settings', 'Search OpenStreetMap', 'Keep businesses without a website', 'Save to Google Sheets'];
     return {
-      name: 'Node Quest - Lead Finder',
+      name: 'Nody Quest - Lead Finder',
       nodes: [
         node(1, names[0], 'n8n-nodes-base.scheduleTrigger', 1.2, [0, 0],
           { rule: { interval: [{ field: 'weeks', triggerAtDay: [1], triggerAtHour: 9 }] } }),
@@ -75,7 +75,7 @@
   function chatbot() {
     const trig = 'When chat message received', agent = 'Support Agent', model = 'Google Gemini Chat Model', mem = 'Remember last 10 messages';
     return {
-      name: 'Node Quest - AI Chatbot',
+      name: 'Nody Quest - AI Chatbot',
       nodes: [
         node(1, trig, '@n8n/n8n-nodes-langchain.chatTrigger', 1.1, [0, 0], { public: true, options: {} }, { webhookId: uid(901) }),
         node(2, agent, '@n8n/n8n-nodes-langchain.agent', 1.7, [260, 0], {
@@ -98,7 +98,7 @@
   function appointment() {
     const hook = 'Booking form webhook', cal = 'Add to Google Calendar', reply = 'Tell the visitor it worked';
     return {
-      name: 'Node Quest - Appointment Bot',
+      name: 'Nody Quest - Appointment Bot',
       nodes: [
         node(1, hook, 'n8n-nodes-base.webhook', 2, [0, 0],
           { httpMethod: 'POST', path: 'book-appointment', responseMode: 'responseNode', options: {} }, { webhookId: uid(902) }),
@@ -147,7 +147,7 @@
       additionalFields: {},
     });
     return {
-      name: 'Node Quest - WhatsApp Auto-Reply Bot',
+      name: 'Nody Quest - WhatsApp Auto-Reply Bot',
       nodes: [
         node(1, trig, 'n8n-nodes-base.whatsAppTrigger', 1, [0, 0], { updates: ['messages'] }, { webhookId: uid(903) }),
         node(2, only, 'n8n-nodes-base.filter', 2.2, [220, 0],
@@ -171,7 +171,7 @@
   function placesLeads() {
     const names = ['Every Monday 9am', 'Settings', 'Search Google Places', 'Keep businesses without a website', 'Save to Google Sheets'];
     return {
-      name: 'Node Quest - Lead Finder (Google Places)',
+      name: 'Nody Quest - Lead Finder (Google Places)',
       nodes: [
         node(1, names[0], 'n8n-nodes-base.scheduleTrigger', 1.2, [0, 0],
           { rule: { interval: [{ field: 'weeks', triggerAtDay: [1], triggerAtHour: 9 }] } }),
@@ -236,7 +236,7 @@
     const hook = 'New lead from website', save = 'Save the lead', mail = 'Email the owner', reply = 'Thank the visitor';
     const body = (f) => `$('${hook}').item.json.body.${f}`;
     return {
-      name: 'Node Quest - Instant New-Lead Alert',
+      name: 'Nody Quest - Instant New-Lead Alert',
       nodes: [
         node(1, hook, 'n8n-nodes-base.webhook', 2, [0, 0],
           { httpMethod: 'POST', path: 'new-lead', responseMode: 'responseNode', options: {} }, { webhookId: uid(904) }),
@@ -285,7 +285,7 @@
     const form = 'Paste a new review', agent = 'Draft the reply', model = 'Google Gemini Chat Model', save = 'Save draft for approval';
     const f = (k) => `$('${form}').item.json.${k}`;
     return {
-      name: 'Node Quest - AI Review Replies',
+      name: 'Nody Quest - AI Review Replies',
       nodes: [
         node(1, form, 'n8n-nodes-base.formTrigger', 2.2, [0, 0], {
           formTitle: 'New Google review',
