@@ -256,7 +256,6 @@
   ];
 
   SKILLS.forEach((l) => { l.tier = 'skills'; });
-  NQ.SKILLS = SKILLS;
   NQ.LEVELS.push(...SKILLS);
   if (typeof module !== 'undefined' && module.exports) module.exports = SKILLS;
 })();

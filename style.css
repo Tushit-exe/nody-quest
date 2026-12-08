@@ -172,7 +172,6 @@ body { background: radial-gradient(1200px 600px at 10% -10%, #2a1d2e 0%, transpa
 
 .rank { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .rank-name { font-weight: 700; color: #ffd27a; }
-.rank-xp { color: var(--muted); }
 .rank-bar { width: 90px; height: 8px; background: var(--panel2); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
 .rank-bar i { display: block; height: 100%; background: linear-gradient(90deg, #3ddc97, #ffd27a); transition: width .6s; }
 

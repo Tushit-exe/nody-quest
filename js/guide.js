@@ -313,7 +313,6 @@
     show(['export', 'check', 'next'].includes(tab) ? tab : 'import', buildId);
     if (!dlg.open) dlg.showModal();
   };
-  NQ.N8N_GUIDE = { IMPORT, EXPORT };
 
   const headerBtn = document.getElementById('guideBtn');
   if (headerBtn) headerBtn.addEventListener('click', () => NQ.openN8nGuide());

@@ -289,7 +289,6 @@
   ];
 
   PRO.forEach((l) => { l.kind = 'lesson'; l.tier = 'pro'; });
-  NQ.PRO = PRO;
   NQ.LEVELS.push(...PRO);
   if (typeof module !== 'undefined' && module.exports) module.exports = PRO;
 })();

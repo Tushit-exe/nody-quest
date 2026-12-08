@@ -181,7 +181,6 @@
   ];
 
   AI.forEach((l) => { l.kind = 'lesson'; l.tier = 'ai'; });
-  NQ.AI_LESSONS = AI;
   NQ.LEVELS.push(...AI);
   if (typeof module !== 'undefined' && module.exports) module.exports = AI;
 })();

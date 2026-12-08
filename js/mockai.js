@@ -69,7 +69,6 @@
     // 4. anything else: a polite, generic answer
     return { mode: 'other', output: text ? `Sure! Here is my answer about "${text.slice(0, 60)}".` : 'I did not receive any text to work on.' };
   };
-  NQ.mockSentiment = sentiment;
 
   if (typeof module !== 'undefined' && module.exports) module.exports = NQ.mockAI;
 })();
