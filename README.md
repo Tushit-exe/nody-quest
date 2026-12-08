@@ -25,7 +25,7 @@ Node Quest is a free browser game that teaches n8n-style automation from zero: t
 | **📸 n8n guide** (❓ Help) | A picture guide (simplified drawings of the n8n editor) for importing a workflow (paste or Import from File, credentials, placeholders, Execute, Activate) and exporting one (Download, copy nodes, what a file does not contain). Every picture has an "Ask Master about this step" button. |
 | **Certificate** | Clear every core level and download a certificate image. |
 
-**The top bar** is one row: the **level button** (track and level, with ‹ › to step back and forward) opens every track and level with your progress and what unlocks each one; then your rank, a **⛶ full view** button (or press **F**), **❓ Help** (Workflow Doctor, n8n picture guide, glossary, replay intro) and **⚙ Settings** (sound effects, Nody's voice, expression style, reset progress). Every menu item says what it does. New players get a one-time pointer to all three.
+**The top bar** is one row: the **level button** (track and level, with ‹ › to step back and forward) opens every track and level with your progress and what unlocks each one; then your rank, a **⛶ full view** button (or press **F**), **❓ Help** (Workflow Doctor, n8n picture guide, glossary, replay intro) and **⚙ Settings** (sound effects, expression style, reset progress). Every menu item says what it does. New players get a one-time pointer to all three.
 
 Also: a data inspector (see what went into and out of every node), confetti and XP ranks.
 
@@ -57,16 +57,6 @@ npm test               # 105 tests, Node 18+
 ```
 
 It is built for laptops and desktops (you drag nodes on a canvas), so it shows a notice on small screens.
-
-## Voice narration (Google Gemini TTS)
-
-The game ships without audio files and falls back to your browser's built-in voice. For the real thing, generate natural Google voices once and commit them:
-
-```
-GEMINI_API_KEY=your_key node tools/generate-voice.js Kore
-```
-
-This writes `audio/<lesson>-<step>.wav` for every lesson step (Node 18+, resumable, skips existing files). The game then plays those files automatically and nobody needs a key to hear them. Pass another voice name to change the voice. If the model name changes, set `TTS_MODEL`.
 
 ## Ask Master (AI helper) and putting the game online
 
@@ -124,7 +114,7 @@ The Workshop workflows are written to the n8n import format and checked for stru
 - `js/doctor.js` is the Workflow Doctor: it reviews and scores workflows pasted from real n8n, and repairs the safe things.
 - `js/mockapi.js` is the pretend API the HTTP Request node talks to (no real internet), with real status codes; `js/pro.js` holds the n8n Pro lessons.
 - `js/workshop.js` builds the n8n JSON; `js/guide.js` draws the import and export picture guide as inline SVG.
-- `js/app.js`, `js/fx.js`, `js/voice.js` are the UI, sounds/confetti/mascot, and narration.
+- `js/app.js` and `js/fx.js` are the UI, and the sounds, confetti and mascot. Nody is a live [OriginKit](https://originkit.dev/avatars) "blobs" avatar, vendored in `js/vendor/` (MIT).
 - `js/ask.js` is the Ask Master chat; `api/ask.js` is the server function that holds the Gemini key and Master's rules.
 
 Vanilla HTML, CSS and JavaScript. No framework.
@@ -134,8 +124,8 @@ Vanilla HTML, CSS and JavaScript. No framework.
 - Loop Over Items, Code and error-workflow lessons
 - Real n8n screenshots in the picture guide
 - More Workshop builds (content autopilot, invoice reminders)
-- Hindi and Kannada narration
+- Hindi and Kannada text
 
 ## Licence
 
-MIT. Unofficial fan project, not affiliated with n8n, Slack or Google.
+MIT. Unofficial fan project, not affiliated with n8n, Slack or Google. The mascot uses OriginKit Avatars (MIT), see `js/vendor/originkit-avatars-LICENSE.txt`.

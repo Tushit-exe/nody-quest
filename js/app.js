@@ -541,7 +541,7 @@
   function guideEl() {
     if (!guide.el) {
       guide.bubble = h('div', { class: 'guide-bubble' });
-      guide.el = h('div', { class: 'guide', 'aria-live': 'polite' }, NQ.nody('small'), guide.bubble);
+      guide.el = h('div', { class: 'guide', 'aria-live': 'polite' }, NQ.nody('small', 'guide'), guide.bubble);
       guide.el.hidden = true;
       document.body.append(guide.el);
     }
@@ -595,14 +595,12 @@
   // after a successful run Nody tells the story of what just happened
   function explainBubble() {
     const ex = state.explain;
-    const speakText = ex.lines.join(' ').replace(/[()]/g, '');
     return [
       h('span', { class: 'stepno' }, "Here's what just happened"),
       h('ol', { class: 'explain' }, ex.lines.map((line) => h('li', {},
         withTech(line)))),
       h('div', { class: 'guide-actions' },
-        h('button', { type: 'button', class: 'ghost listen', title: 'Listen', onclick: () => NQ.speak('explain', speakText) }, '🔊'),
-        h('button', { type: 'button', class: 'run', onclick: () => { state.explain = null; NQ.stopVoice(); refreshCoach(); } }, 'Got it →')),
+        h('button', { type: 'button', class: 'run', onclick: () => { state.explain = null; refreshCoach(); } }, 'Got it →')),
     ];
   }
 
@@ -635,7 +633,6 @@
     NQ.sfx('bad');
     const btn = document.querySelector(`#palette button[data-type="${type}"]`);
     if (btn) { btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); }
-    if (state.voiceOn) NQ.speak('warn', `Hold on! ${what} ${path}`.replace(/\*\*|[()]/g, ''));
     refreshCoach();
   }
   function warnBubble() {
@@ -645,7 +642,7 @@
       h('p', {}, h('strong', {}, 'What would happen: '), withTech(w.what)),
       h('p', {}, h('strong', {}, 'The right path: '), rich(w.path)),
       h('div', { class: 'guide-actions' },
-        h('button', { type: 'button', class: 'run', onclick: () => { state.warn = null; NQ.stopVoice(); refreshCoach(); } }, 'Got it, back on track →')),
+        h('button', { type: 'button', class: 'run', onclick: () => { state.warn = null; refreshCoach(); } }, 'Got it, back on track →')),
     ];
   }
   // turn "(technical word)" into the same little tag the run explanation uses
@@ -678,12 +675,11 @@
     if (cur >= 0) {
       const s = L.steps[cur];
       const stepActions = () => h('div', { class: 'guide-actions' },
-        h('button', { type: 'button', class: 'ghost listen', title: 'Listen', onclick: () => NQ.speak(NQ.clipId(L.id, cur), s.text) }, '🔊'),
         s.read ? h('button', { type: 'button', class: 'run', onclick: () => { state.acked.add(cur); refreshCoach(); } }, 'Got it →') : null);
       if (narrow()) {
         // phones: no room for Nody to float beside things, so the step lives in the panel
         box.classList.remove('slim');
-        box.replaceChildren(h('div', { class: 'coach-head' }, NQ.nody('small'), h('span', { class: 'stepno' }, `Step ${cur + 1} of ${L.steps.length}`)), dots,
+        box.replaceChildren(h('div', { class: 'coach-head' }, NQ.nody('small', 'coach'), h('span', { class: 'stepno' }, `Step ${cur + 1} of ${L.steps.length}`)), dots,
           h('div', { class: 'coach-step' }, h('p', {}, rich(s.text)), stepActions()));
         if (!warned && !state.explain) hideGuide();
       } else {
@@ -694,13 +690,8 @@
         h('span', { class: 'stepno' }, `Step ${cur + 1} of ${L.steps.length}`),
         h('p', {}, rich(s.text)),
         h('div', { class: 'guide-actions' },
-          h('button', { type: 'button', class: 'ghost listen', title: 'Listen', onclick: () => NQ.speak(NQ.clipId(L.id, cur), s.text) }, '🔊'),
           s.read ? h('button', { type: 'button', class: 'run', onclick: () => { state.acked.add(cur); refreshCoach(); } }, 'Got it →') : null),
       ]);
-      if (state.lastSpoken !== L.id + ':' + cur) {
-        state.lastSpoken = L.id + ':' + cur;
-        if (state.voiceOn) NQ.speak(NQ.clipId(L.id, cur), s.text);
-      }
       if (stepChanged) {
         const target = document.querySelector(s.target);
         if (target && document.getElementById('brief').contains(target)) {
@@ -711,7 +702,7 @@
     }
     if (!state.explain && !warned) hideGuide();
     box.classList.remove('slim');
-    const kids = [h('div', { class: 'coach-head' }, NQ.nody('small'), h('span', {}, 'Nody says')), dots];
+    const kids = [h('div', { class: 'coach-head' }, NQ.nody('small', 'coach'), h('span', {}, 'Nody says')), dots];
     if (NQ.lessonComplete(L, ctx)) {
       kids.push(completionBlock(L));
     } else {
@@ -1371,27 +1362,17 @@
     if (seen || hintEl) return;
     hintEl = h('div', { class: 'menu-hint', role: 'note' },
       h('p', {}, h('strong', {}, 'New here? '), 'The ', h('strong', {}, 'level button'), ' at the top opens every track and level. ‹ › step back and forward.'),
-      h('p', {}, '❓ Help has the Workflow Doctor, the n8n guide and the glossary. ⚙ Settings has sound, Nody\'s voice and expression style.'),
+      h('p', {}, '❓ Help has the Workflow Doctor, the n8n guide and the glossary. ⚙ Settings has sound effects and expression style.'),
       h('div', { class: 'guide-actions' }, h('button', { type: 'button', class: 'run', onclick: dismissHint }, 'Got it')));
     topBarEl.after(hintEl); // right under the header, so on phones it sits in the page instead of over it
     document.body.classList.add('menu-hint-open'); // one card at a time: Nody waits until the hint is dismissed
   }
 
-  /* ---------- voice toggle and full view ---------- */
+  /* ---------- sound toggle and full view ---------- */
   const sfxBtn = document.getElementById('sfxBtn');
   const paintSfx = () => { sfxBtn.querySelector('.state').textContent = NQ.sfxEnabled() ? 'On' : 'Off'; };
   sfxBtn.addEventListener('click', () => { NQ.setSfx(!NQ.sfxEnabled()); paintSfx(); NQ.sfx('pop'); });
   paintSfx();
-  const muteBtn = document.getElementById('muteBtn');
-  const paintMute = () => { muteBtn.querySelector('.state').textContent = state.voiceOn ? 'On' : 'Off'; };
-  state.voiceOn = false; if (NQ.isMuted()) NQ.setMuted(false); // autoplay only after the first click (browsers block it before)
-  muteBtn.addEventListener('click', () => {
-    state.voiceOn = !state.voiceOn;
-    NQ.setMuted(!state.voiceOn);
-    paintMute();
-    if (state.voiceOn) { state.lastSpoken = null; refreshCoach(); }
-  });
-  paintMute();
 
   const fullBtn = document.getElementById('fullBtn');
   // full view pins the header, so the pinned panels must start below it
@@ -1425,7 +1406,7 @@
   (function intro() {
     const el = document.getElementById('intro');
     const logo = el.querySelector('.big-logo');
-    if (logo) logo.replaceWith(NQ.nody('huge'));
+    if (logo) logo.replaceWith(NQ.nody('huge', 'intro'));
     let seen = false;
     try { seen = sessionStorage.getItem('nq-intro') === '1'; } catch (e) { /* no storage */ }
     const go = () => { el.hidden = true; try { sessionStorage.setItem('nq-intro', '1'); } catch (e) { /* no storage */ } NQ.sfx('pop'); menuHint(); };

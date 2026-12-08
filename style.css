@@ -145,7 +145,6 @@ body.full-view .layout { max-width: none; padding: 12px; grid-template-columns: 
 body.full-view .tip { display: none; }
 body.full-view .canvas { height: 78vh; }
 body.full-view .top { position: sticky; top: 0; z-index: 20; }
-.listen { margin-top: 8px; }
 
 /* ---------- Make it feel alive ---------- */
 body { background: radial-gradient(1200px 600px at 10% -10%, #2a1d2e 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #16283a 0%, transparent 55%), var(--bg); background-attachment: fixed; }
@@ -179,17 +178,11 @@ body { background: radial-gradient(1200px 600px at 10% -10%, #2a1d2e 0%, transpa
 
 .coach { background: linear-gradient(160deg, #2b2220, #221d2b); }
 .coach-head { display: flex; align-items: center; gap: 10px; font-weight: 800; }
-.nody { width: 54px; height: 54px; animation: bob 2.4s ease-in-out infinite; flex: none; }
+/* Nody: the live "Mi" blob (it animates itself, so no CSS animation here) */
+.nody { width: 54px; height: 54px; flex: none; }
 .nody.small { width: 46px; height: 46px; }
-.nody svg { width: 100%; height: 100%; overflow: visible; }
-@keyframes bob { 50% { transform: translateY(-4px) rotate(-3deg); } }
-.nody-eyes { transform-origin: 40px 40px; animation: blink 4.5s infinite; }
-@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
-.nody-bulb { animation: glow 1.8s ease-in-out infinite; }
-@keyframes glow { 50% { fill: #fff3b0; } }
-body.speaking .nody-mouth { animation: talk .22s ease-in-out infinite alternate; transform-origin: 40px 54px; }
-@keyframes talk { from { transform: scaleY(.6); } to { transform: scaleY(1.9); } }
-body.speaking .nody { animation-duration: .6s; }
+.nody originkit-avatar { display: block; width: 100%; height: 100%; }
+.nody .nody-still { display: block; width: 100%; height: 100%; }
 .bubble { position: relative; background: #fff; color: #1a1d26; border-radius: 14px; padding: 10px 12px; margin: 10px 0 !important; font-weight: 500; }
 .bubble::before { content: ""; position: absolute; top: -8px; left: 22px; border: 8px solid transparent; border-top: 0; border-bottom-color: #fff; }
 .bubble strong { color: #d9381e; }
@@ -253,7 +246,7 @@ body.speaking .nody { animation-duration: .6s; }
 .cert-btn { color: #ffd27a !important; border-color: #ffd27a !important; }
 
 /* compact level bar */
-.nody.huge { width: 130px; height: 130px; margin: 0 auto; filter: drop-shadow(0 0 24px rgba(255,109,90,.5)); }
+.nody.huge { width: 130px; height: 130px; margin: 0 auto; filter: drop-shadow(0 0 28px rgba(255,109,90,.35)); }
 
 /* left panel scrolls on its own, so the canvas stays in view */
 @media (min-width: 901px) {
