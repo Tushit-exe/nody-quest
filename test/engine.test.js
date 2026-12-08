@@ -12,7 +12,6 @@ require('../js/skills.js');
 require('../js/ai.js');
 require('../js/arena.js');
 require('../js/workshop.js');
-require('../js/checker.js');
 
 const build = (level) => {
   const src = level.solution || level.start;
@@ -467,50 +466,4 @@ test('AI review replies use the name from the prompt and the sign-off from the i
   assert.doesNotMatch(noName.ai[0].output, /Ravi/);
 });
 
-/* ---------- Check my n8n workflow ---------- */
-const W1 = () => LEVELS.find((l) => l.id === 'w6-lead-alert').workflow();
-test('checker: bad JSON and empty input get a friendly answer', () => {
-  assert.equal(NQ.checkN8n('').verdict, 'empty');
-  assert.match(NQ.checkN8n('{nodes: oops').findings[0].text, /not valid workflow JSON/);
-  assert.match(NQ.checkN8n('{"a":1}').findings[0].text, /no "nodes"/);
-});
-
-test('checker: a fresh download is flagged for placeholders and accounts, then passes once set up', () => {
-  const raw = NQ.checkN8n(JSON.stringify(W1()));
-  assert.equal(raw.verdict, 'bad');
-  assert.equal(raw.build, 'w6-lead-alert');
-  assert.ok(raw.findings.some((f) => f.level === 'bad' && /PASTE_THE_OWNER_EMAIL/.test(f.text)));
-  assert.ok(raw.findings.some((f) => f.level === 'warn' && /needs an account/.test(f.text)));
-  const wf = W1();
-  for (const n of wf.nodes) {
-    if (n.type.endsWith('googleSheets')) { n.parameters.documentId.value = 'https://docs.google.com/spreadsheets/d/abc'; n.credentials = { googleSheetsOAuth2Api: { id: '1', name: 'Sheets' } }; }
-    if (n.type.endsWith('gmail')) { n.parameters.sendTo = 'owner@example.com'; n.credentials = { gmailOAuth2: { id: '2', name: 'Gmail' } }; }
-  }
-  const fixed = NQ.checkN8n(JSON.stringify(wf));
-  assert.equal(fixed.verdict, 'good', JSON.stringify(fixed.findings.filter((f) => f.level !== 'good')));
-});
-
-test('checker: catches game shortcuts, fixed-mode braces, typed-in keys and loose nodes', () => {
-  const wf = {
-    nodes: [
-      { name: 'Start', type: 'n8n-nodes-base.scheduleTrigger', parameters: {} },
-      { name: 'Call API', type: 'n8n-nodes-base.httpRequest', parameters: { url: '=https://x.example/?q={{city}}', headerParameters: { parameters: [{ name: 'X-Goog-Api-Key', value: 'AIzaSyA1234567890abcdefghijklmnopqrstu' }] } } },
-      { name: 'Say hi', type: 'n8n-nodes-base.slack', parameters: { text: 'Hi {{ $json.name }}' }, credentials: { slackApi: { id: '1', name: 'S' } } },
-      { name: 'Lonely', type: 'n8n-nodes-base.set', parameters: {} },
-    ],
-    connections: { Start: { main: [[{ node: 'Call API', type: 'main', index: 0 }]] }, 'Call API': { main: [[{ node: 'Say hi', type: 'main', index: 0 }]] } },
-  };
-  const t = NQ.checkN8n(JSON.stringify(wf)).findings.map((f) => f.level + ': ' + f.text).join('\n');
-  assert.match(t, /bad: .*game shortcut \{\{city\}\}.*\{\{ \$json\.city \}\}/);
-  assert.match(t, /warn: .*Fixed mode/);
-  assert.match(t, /bad: .*Google API key typed straight into/);
-  assert.match(t, /warn: "Lonely" has nothing connected before it/);
-});
-
-test('checker: no Workshop build triggers false alarms about wiring, expressions or keys', () => {
-  for (const w of LEVELS.filter((l) => l.kind === 'workshop')) {
-    const f = NQ.checkN8n(JSON.stringify(w.workflow())).findings;
-    assert.equal(NQ.checkN8n(JSON.stringify(w.workflow())).build, w.id, `${w.id} detected`);
-    for (const x of f) assert.doesNotMatch(x.text, /connected before|Fixed mode|game shortcut|typed straight|does not exist|no trigger/i, `${w.id}: ${x.text}`);
-  }
-});
+/* the workflow checker is the Workflow Doctor now: see test/doctor.test.js */

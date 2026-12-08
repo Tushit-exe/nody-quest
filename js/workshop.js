@@ -36,7 +36,7 @@
             value: '={{ \'[out:json][timeout:25];area[name="\' + $json.city + \'"]->.a;nwr["amenity"="\' + $json.category + \'"](area.a);out tags 80;\' }}',
           }] },
           options: {},
-        }),
+        }, { retryOnFail: true, maxTries: 3 }),
         node(4, names[3], 'n8n-nodes-base.code', 2, [660, 0], {
           jsCode: [
             "const elements = $input.first().json.elements || [];",
@@ -196,7 +196,7 @@
           specifyBody: 'json',
           jsonBody: '={{ JSON.stringify({ textQuery: $json.category + " in " + $json.city }) }}',
           options: {},
-        }),
+        }, { retryOnFail: true, maxTries: 3 }),
         node(4, names[3], 'n8n-nodes-base.code', 2, [660, 0], {
           jsCode: [
             "const places = $input.first().json.places || [];",
@@ -349,6 +349,7 @@
         'Open the Google Sheets node, connect your Google account, and paste the URL of an empty sheet. Give the first row these headings: name, phone, address, type, found_on.',
         'Click Execute workflow. Check the sheet fills with businesses.',
         'Switch the workflow to Active so it runs every Monday on its own.',
+        'Before you go live: click 🩺 Check it with the Doctor on this page and paste your n8n version for a health check.',
       ],
       sell: {
         offer: 'A weekly list of local businesses that have no website, with phone numbers, ready for you to call.',
@@ -375,6 +376,7 @@
         'Open the Support Agent node and replace every PASTE ... line in the system message with the real business facts. The more specific, the better.',
         'Click Open chat at the bottom of n8n and test it with 5 real customer questions. Fix the facts where it gets confused.',
         'To put it on a website, open the Chat Trigger node, turn on Make Chat Publicly Available, copy its URL and share it, or embed it with the @n8n/chat widget.',
+        'Before you go live: click 🩺 Check it with the Doctor on this page and paste your n8n version for a health check.',
       ],
       sell: {
         offer: 'A chat assistant on the website that answers common questions 24/7 and collects contact details when it cannot help.',
@@ -401,6 +403,7 @@
         'Send a test booking from a terminal or Postman: a POST with JSON body {"name":"Asha","phone":"98450 00000","service":"Haircut","start":"2026-12-20T10:00:00+05:30","end":"2026-12-20T10:30:00+05:30"}.',
         'Check the event appears in your calendar and the visitor gets the confirmation reply.',
         'Point your website booking form at the Production URL, then Activate the workflow.',
+        'Before you go live: click 🩺 Check it with the Doctor on this page and paste your n8n version for a health check.',
       ],
       sell: {
         offer: 'Bookings from the website land in the owner\'s calendar automatically, with no phone tag.',
@@ -428,6 +431,7 @@
         'Change the two reply texts to the real business\'s prices and hours.',
         'Activate the workflow (newer n8n: Publish). The WhatsApp Trigger only works on a public n8n address (n8n Cloud, or self-hosted with a domain).',
         'From your own phone, message the test number "what are your prices?" and then "are you open?". Check both replies arrive.',
+        'Before you go live: click 🩺 Check it with the Doctor on this page and paste your n8n version for a health check.',
       ],
       sell: {
         offer: 'Instant WhatsApp replies to the questions customers ask most, 24/7, set up in a day.',
@@ -454,6 +458,7 @@
         'Open Settings and set the city and category (any words work, like "dental clinic" or "bakery").',
         'Connect Google Sheets and paste your sheet URL. Row 1 headings: name, phone, address, rating, found_on.',
         'Click Execute workflow and check the sheet. Then activate it to run every Monday.',
+        'Before you go live: click 🩺 Check it with the Doctor on this page and paste your n8n version for a health check.',
       ],
       sell: {
         offer: 'A fresh weekly list of local businesses without a website, with phone numbers and ratings.',
@@ -480,6 +485,7 @@
         'Open the Webhook node and copy the Test URL. Click "Listen for test event".',
         'Send a test lead from a terminal: curl -X POST <Test URL> -H "Content-Type: application/json" -d \'{"name":"Asha","phone":"98450 11111","need":"Teeth cleaning"}\'',
         'Check the sheet row, the email and the reply. Then activate the workflow and point the website form at the Production URL.',
+        'Before you go live: click 🩺 Check it with the Doctor on this page and paste your n8n version for a health check.',
       ],
       sell: {
         offer: 'Never miss a website enquiry: every lead is saved and the owner is told instantly.',
@@ -506,6 +512,7 @@
         'Make a Google Sheet with row 1: name, stars, review, draft_reply, approved. Connect Google Sheets and paste the sheet URL.',
         'Open the Form Trigger, click Test step, and paste one happy and one angry real review. Read both drafts in the sheet and adjust the system message until they sound like the owner.',
         'Activate the workflow and give the owner the form\'s Production URL (bookmark it on their phone).',
+        'Before you go live: click 🩺 Check it with the Doctor on this page and paste your n8n version for a health check.',
       ],
       sell: {
         offer: 'Every Google review answered within a day, in the owner\'s voice, without them writing a word.',

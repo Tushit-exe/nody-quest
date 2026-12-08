@@ -156,63 +156,115 @@
 
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 
-  /* ---------- "Check my workflow" tab ---------- */
-  function checkTab(buildId) {
-    const wrap = el('div', 'checker');
-    wrap.append(el('p', 'muted', 'Built it in real n8n? Copy it (click the canvas, <strong>Ctrl+A</strong> then <strong>Ctrl+C</strong>, or ⌘ on Mac), or open the downloaded .json, and paste it below. Nody checks the wiring, placeholders, accounts, keys and expressions. <strong>It all happens in your browser: nothing is uploaded.</strong>'));
-    const row = el('div', 'checker-row');
+  /* ---------- Workflow Doctor tab: check a workflow built in real n8n, and fix the safe things ---------- */
+  const tx = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btnEl = (cls, label, onclick) => { const b = tx('button', cls, label); b.type = 'button'; b.addEventListener('click', onclick); return b; };
+  const SEV = {
+    error: ['🔴', 'Fix first'], warning: ['🟠', 'Should fix'], todo: ['📝', 'Finish setting up'], info: ['🔵', 'Nice to have'],
+  };
+  function download(name, text) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function doctorTab(buildId) {
+    const wrap = el('div', 'checker doctor');
+    wrap.append(el('p', 'muted', 'Built it in real n8n? Copy it (click the canvas, <strong>Ctrl+A</strong> then <strong>Ctrl+C</strong>, or ⌘ on Mac), or open the downloaded .json, and paste it below. The Doctor checks the wiring, keys, expressions, accounts and error handling, gives it a score, and can fix the safe things for you. <strong>It all happens in your browser: nothing is uploaded.</strong>'));
     const pick = el('select', 'checker-pick');
-    pick.append(new Option('Which build is it? (auto-detect)', ''));
+    pick.append(new Option('Which Workshop build is it? (auto-detect, or none)', ''));
     for (const W of NQ.WORKSHOPS || []) pick.append(new Option(`${W.icon} ${W.title}`, W.id));
     pick.value = buildId || '';
-    const example = el('button', 'ghost', 'Try an example');
-    example.type = 'button';
-    example.title = 'Loads a Workshop build straight from the download, placeholders and all, to show what the checker finds';
-    row.append(pick, example);
     const box = el('textarea', 'checker-box');
     box.rows = 8;
     box.placeholder = '{ "nodes": [ … ], "connections": { … } }';
     box.spellcheck = false;
-    const go = el('button', 'run', '✅ Check it');
-    go.type = 'button';
-    const out = el('div', 'checker-out');
-    example.addEventListener('click', () => {
-      const W = (NQ.WORKSHOPS || []).find((w) => w.id === pick.value) || (NQ.WORKSHOPS || [])[0];
-      if (!W) return;
-      pick.value = W.id;
-      box.value = JSON.stringify(W.workflow(), null, 2);
-      go.click();
+    const file = tx('input'); file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true;
+    file.addEventListener('change', () => {
+      const f = file.files && file.files[0]; if (!f) return;
+      const r = new FileReader(); r.onload = () => { box.value = String(r.result); run(); }; r.readAsText(f);
     });
-    go.addEventListener('click', () => {
-      const r = NQ.checkN8n(box.value, pick.value || null);
-      if (r.build && !pick.value) pick.value = r.build;
-      const icon = { good: '✅', warn: '⚠️', bad: '❌', info: 'ℹ️' };
-      const head = r.verdict === 'good' ? '🎉 Looks ready to run! Test it once with Execute workflow, then switch it on.'
-        : r.verdict === 'warn' ? '👍 Almost there. Fix the ⚠️ items before relying on it.'
-        : r.verdict === 'empty' ? '' : '🔧 A few things to fix first. Start at the top.';
+    const load = (wf, id) => { if (id !== undefined) pick.value = id; box.value = JSON.stringify(wf, null, 2); run(); };
+    const out = el('div', 'doctor-out');
+
+    function card(f) {
+      const c = tx('div', 'doctor-card ' + f.severity);
+      const head = tx('div', 'doctor-title', `${SEV[f.severity][0]} ${f.title}`);
+      if (f.node) head.append(tx('span', 'muted', ` · ${f.node}`));
+      if (f.autofix) head.append(tx('span', 'doctor-tag', '🪄 auto-fix'));
+      c.append(head, tx('p', '', f.why));
+      const fix = tx('p', ''); fix.append(tx('strong', '', 'Fix: '), f.fix); c.append(fix);
+      if (f.lesson && NQ.openLevel) c.append(btnEl('ghost small', 'Practice this in the game →', () => { dlg.close(); NQ.openLevel(f.lesson); }));
+      return c;
+    }
+    function run() {
+      const r = NQ.diagnose(box.value, { buildId: pick.value || null });
       out.replaceChildren();
-      if (head) out.append(el('p', 'checker-head ' + r.verdict, esc(head)));
-      const ul = el('ul', 'checker-list');
-      const rank = { bad: 0, warn: 1, info: 2, good: 3 };
-      for (const f of r.findings.slice().sort((a, b) => rank[a.level] - rank[b.level])) {
-        const li = el('li', f.level);
-        li.textContent = `${icon[f.level]} ${f.text}`;
-        ul.append(li);
+      if (!r.ok) { out.append(tx('p', 'checker-head bad', r.error)); return; }
+      if (r.build && !pick.value) pick.value = r.build;
+      const cls = r.score >= 90 ? 'good' : r.score >= 70 ? 'warn' : 'bad';
+      const score = tx('div', 'doctor-score ' + cls);
+      score.append(tx('span', 'doctor-num', String(r.score)), tx('span', '', r.grade));
+      const bits = [`${r.stats.nodes} nodes`];
+      if (r.counts.error) bits.push(`${r.counts.error} to fix first`);
+      if (r.counts.warning) bits.push(`${r.counts.warning} should fix`);
+      if (r.counts.todo) bits.push(`${r.counts.todo} setup step${r.counts.todo > 1 ? 's' : ''} left`);
+      score.append(tx('span', 'muted', bits.join(' · ')));
+      out.append(score);
+
+      const actions = tx('div', 'dl-row');
+      if (r.fixable) {
+        actions.append(btnEl('run', `🪄 Fix it for me (${r.fixable} fix${r.fixable > 1 ? 'es' : ''})`, () => {
+          const fx = NQ.doctorFix(box.value);
+          if (!fx.ok) return;
+          const name = ((fx.wf.name || 'workflow').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'workflow') + '-fixed.json';
+          const json = JSON.stringify(fx.wf, null, 2);
+          load(fx.wf);
+          const done = tx('div', 'doctor-fixed');
+          done.append(tx('h3', '', '🪄 Fixed. Here is what changed:'));
+          const ul = tx('ul', 'checker-list'); fx.changes.forEach((c) => ul.append(tx('li', 'good', '✅ ' + c))); done.append(ul);
+          done.append(tx('p', 'muted', 'Download it and import it into n8n (⋯ menu > Import from File), or copy it and paste it onto an empty canvas. The score above is for the fixed version.'));
+          const row = tx('div', 'dl-row');
+          row.append(btnEl('run', '⬇ Download fixed .json', () => download(name, json)),
+            btnEl('ghost', '📋 Copy fixed JSON', (e) => { navigator.clipboard.writeText(json).then(() => { e.target.textContent = '✅ Copied'; }, () => {}); }));
+          done.append(row);
+          out.prepend(done);
+        }));
       }
-      out.append(ul);
-      if (r.counts && (r.counts.bad || r.counts.warn)) {
-        const ask = el('button', 'ghost', '❓ Ask Master how to fix these');
-        ask.type = 'button';
-        ask.addEventListener('click', () => {
+      const asks = r.findings.filter((f) => f.severity === 'error' || f.severity === 'warning');
+      if (asks.length && NQ.askMaster) {
+        actions.append(btnEl('ghost', '❓ Ask Master how to fix these', () => {
           dlg.close();
-          const issues = r.findings.filter((f) => f.level === 'bad' || f.level === 'warn').slice(0, 6).map((f) => '- ' + f.text).join('\n');
-          if (NQ.askMaster) NQ.askMaster(`Nody checked my n8n workflow and found these issues:\n${issues}\nHow do I fix them in n8n, step by step?`);
-        });
-        out.append(ask);
+          NQ.askMaster(`The Workflow Doctor checked my n8n workflow and found:\n${asks.slice(0, 6).map((f) => `- ${f.title}${f.node ? ` (${f.node})` : ''}: ${f.why}`).join('\n')}\nHow do I fix them in n8n, step by step?`);
+        }));
       }
-    });
-    wrap.append(row, box, el('div', 'dl-row'), out);
-    wrap.querySelector('.dl-row').append(go);
+      if (actions.childNodes.length) out.append(actions);
+
+      if (!r.findings.length) out.append(tx('p', 'checker-head good', '🎉 Clean bill of health. Nothing to fix.'));
+      const groups = [['error', 'warning'], ['todo'], ['info']];
+      const titles = ['Problems', '📝 Before you switch it on', 'Nice to have'];
+      groups.forEach((sevs, i) => {
+        const list = r.findings.filter((f) => sevs.includes(f.severity));
+        if (!list.length) return;
+        out.append(tx('h3', '', titles[i]), ...list.map(card));
+      });
+      if (r.readyToSwitchOn) out.append(tx('p', 'checker-head good', 'Last step: test it once with Execute workflow, then switch it on with the Active toggle (newer n8n: Publish).'));
+      if (r.passes.length) {
+        out.append(tx('h3', '', "What's good"));
+        const ul = tx('ul', 'checker-list'); r.passes.forEach((p) => ul.append(tx('li', 'good', '✅ ' + p))); out.append(ul);
+      }
+      out.append(tx('p', 'muted small', 'A quick automated review of the JSON, not a guarantee: it cannot run the workflow or spot logic mistakes. Secrets are masked and nothing leaves your browser.'));
+    }
+
+    const row = el('div', 'checker-row');
+    row.append(pick,
+      btnEl('ghost', '📂 Open .json file', () => file.click()),
+      btnEl('ghost', 'Try a Workshop build', () => { const W = (NQ.WORKSHOPS || []).find((w) => w.id === pick.value) || (NQ.WORKSHOPS || [])[0]; if (W) load(W.workflow(), W.id); }),
+      btnEl('ghost', 'Try a messy one', () => load(NQ.DOCTOR_SAMPLE, '')), file);
+    const go = btnEl('run', '🩺 Check it', run);
+    const goRow = el('div', 'dl-row'); goRow.append(go);
+    wrap.append(row, box, goRow, out);
     return wrap;
   }
 
@@ -237,7 +289,7 @@
       <div class="guide-tabs" role="tablist">
         <button type="button" class="pill" data-tab="import">⬇ Import into n8n</button>
         <button type="button" class="pill" data-tab="export">⬆ Export or share</button>
-        <button type="button" class="pill" data-tab="check">✅ Check my workflow</button>
+        <button type="button" class="pill" data-tab="check">🩺 Workflow Doctor</button>
         <button type="button" class="pill" data-tab="next">🚀 Next steps</button></div>
       <p class="muted guide-note">Simplified drawings of the n8n editor. Button names can shift a little between n8n versions. If yours looks different, ask Master.</p>
       <div class="guide-list"></div>`;
@@ -248,9 +300,10 @@
   }
   function show(tab, buildId) {
     dlg.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('current', b.dataset.tab === tab));
+    dlg.querySelector('.guide-top h2').textContent = tab === 'check' ? '🩺 Workflow Doctor' : '📸 n8n guide';
     dlg.querySelector('.guide-note').hidden = tab === 'check' || tab === 'next';
     const list = dlg.querySelector('.guide-list');
-    if (tab === 'check') list.replaceChildren(checkTab(buildId));
+    if (tab === 'check') list.replaceChildren(doctorTab(buildId));
     else if (tab === 'next') list.replaceChildren(nextTab());
     else list.replaceChildren(...(tab === 'export' ? EXPORT : IMPORT).map((s, i) => card(s, i, tab)));
     list.scrollTop = 0;
@@ -264,4 +317,6 @@
 
   const headerBtn = document.getElementById('guideBtn');
   if (headerBtn) headerBtn.addEventListener('click', () => NQ.openN8nGuide());
+  const doctorBtn = document.getElementById('doctorBtn');
+  if (doctorBtn) doctorBtn.addEventListener('click', () => NQ.openN8nGuide('check'));
 })();

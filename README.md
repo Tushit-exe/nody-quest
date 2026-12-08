@@ -20,12 +20,12 @@ Node Quest is a free browser game that teaches n8n-style automation from zero: t
 | **AI Agents** (3 lessons) | The **AI Agent** node with a pretend, predictable AI: instructions vs prompt, putting the item's data in the prompt, stopping **hallucinations** with facts plus "say you are not sure", and an **AI review-reply** build with a human approving drafts. |
 | **Arena** | A new **daily challenge** and endless **random challenges**. Random data, a timer, and 1 to 3 stars. |
 | **Workshop** | Real builds with a downloadable **n8n workflow (.json)**, a setup checklist and a "how to sell this" card. Lead Finder, AI Chatbot, Appointment Bot, WhatsApp Auto-Reply Bot, Google Places Lead Finder, Instant New-Lead Alert, AI Review Replies. Each page has **✅ Check my n8n version**. |
-| **✅ Check my workflow** | Paste a workflow copied or exported from real n8n. Nody checks the wiring, triggers, leftover `PASTE_` placeholders, missing accounts, keys typed into fields, Fixed-mode `{{ }}` and game-style expressions, then offers to ask Master how to fix them. Runs in the browser; nothing is uploaded. |
+| **🩺 Workflow Doctor** (❓ Help) | Paste or open a workflow copied or exported from real n8n. It gets a score from 0 to 100 and plain-English findings: keys typed into fields (masked in the report), broken or missing lines, game-style `{{name}}` and Fixed-mode `{{ }}` expressions, web requests without retry, open webhooks, missing error alerts, IF branches that go nowhere. Setup still to finish (`PASTE_` placeholders, accounts to connect) is listed separately and costs no points. **🪄 Fix it for me** repairs the safe things and gives you a fixed `.json` to import. Findings link to the lesson that teaches the fix, or to Ask Master. Runs in the browser; nothing is uploaded. |
 | **{ } Expression style** (⚙ Settings) | Shows every expression the real n8n way, `{{ $json.name }}`, or the short game way, `{{name}}`. Both work when you type them. On by default in the advanced tracks. |
 | **📸 n8n guide** (❓ Help) | A picture guide (simplified drawings of the n8n editor) for importing a workflow (paste or Import from File, credentials, placeholders, Execute, Activate) and exporting one (Download, copy nodes, what a file does not contain). Every picture has an "Ask Master about this step" button. |
 | **Certificate** | Clear every core level and download a certificate image. |
 
-**The top bar** stays small: your rank, a **⛶ full view** button (or press **F**), **❓ Help** (n8n guide & checker, glossary, replay intro) and **⚙ Settings** (sound effects, Nody's voice, expression style, reset progress). Every menu item says what it does. The level row shows one track at a time: the **track button** at its start switches between Academy, Practice, Master and the rest, with your progress and what unlocks each one. New players get a one-time pointer to all three.
+**The top bar** is one row: the **level button** (track and level, with ‹ › to step back and forward) opens every track and level with your progress and what unlocks each one; then your rank, a **⛶ full view** button (or press **F**), **❓ Help** (Workflow Doctor, n8n picture guide, glossary, replay intro) and **⚙ Settings** (sound effects, Nody's voice, expression style, reset progress). Every menu item says what it does. New players get a one-time pointer to all three.
 
 Also: a data inspector (see what went into and out of every node), confetti and XP ranks.
 
@@ -35,8 +35,10 @@ Also: a data inspector (see what went into and out of every node), confetti and 
 ### Real builds to sell, ready to import into n8n
 ![The AI Review Replies Workshop build with download, picture guide and checker buttons](docs/workshop.png)
 
-### Check the workflow you built in real n8n
+### 🩺 Workflow Doctor: check, score and fix the workflow you built in real n8n
 ![The workflow checker flagging placeholders and missing accounts](docs/checker.png)
+
+It reads the JSON only, so it cannot run the workflow or spot logic mistakes: treat the score as a health check, not a guarantee.
 
 ### A picture guide for importing and exporting
 ![The n8n picture guide](docs/guide.png)
@@ -119,7 +121,7 @@ The Workshop workflows are written to the n8n import format and checked for stru
 - `js/lessons.js`, `js/levels.js`, `js/master.js` are data: story, goal, live step checks, reference solution.
 - `js/arena.js` generates seeded challenges and computes the expected answer by running a reference workflow, so every challenge is solvable (the tests try 1,200 of them).
 - `js/mockai.js` is the pretend AI: it only sees the prompt, and makes things up when facts and a "not sure" rule are missing, like real AI. `js/skills.js` and `js/ai.js` hold the More Skills and AI Agents tracks.
-- `js/checker.js` reviews workflows pasted from real n8n.
+- `js/doctor.js` is the Workflow Doctor: it reviews and scores workflows pasted from real n8n, and repairs the safe things.
 - `js/mockapi.js` is the pretend API the HTTP Request node talks to (no real internet), with real status codes; `js/pro.js` holds the n8n Pro lessons.
 - `js/workshop.js` builds the n8n JSON; `js/guide.js` draws the import and export picture guide as inline SVG.
 - `js/app.js`, `js/fx.js`, `js/voice.js` are the UI, sounds/confetti/mascot, and narration.

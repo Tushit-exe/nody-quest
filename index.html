@@ -26,7 +26,7 @@
     </div>
   </div>
   <header class="top">
-    <div class="brand"><span class="logo">&#11041;</span> Node Quest <small>learn workflow automation by playing</small></div>
+    <div class="brand" title="Node Quest: learn workflow automation by playing"><span class="logo">&#11041;</span> Node Quest</div>
     <nav id="levels" aria-label="Levels"></nav>
     <div id="rank" class="rank" title="Your progress"></div>
     <button id="certBtn" class="ghost cert-btn" type="button" hidden>🎓 Certificate</button>
@@ -34,7 +34,8 @@
     <details class="menu" id="helpMenu">
       <summary class="ghost">❓ Help</summary>
       <div class="menu-panel" role="menu">
-        <button id="guideBtn" class="menu-item" type="button" role="menuitem">📸 n8n guide &amp; checker<small>Import or export workflows in real n8n, with pictures. Check a workflow you built.</small></button>
+        <button id="doctorBtn" class="menu-item" type="button" role="menuitem">🩺 Workflow Doctor<small>Paste a workflow from real n8n. Get a score, fixes, and a repaired copy.</small></button>
+        <button id="guideBtn" class="menu-item" type="button" role="menuitem">📸 n8n picture guide<small>How to import, export and share workflows in real n8n.</small></button>
         <button id="glossaryBtn" class="menu-item" type="button" role="menuitem">📖 Glossary<small>What trigger, node, item and expression mean.</small></button>
         <button id="replayIntro" class="menu-item" type="button" role="menuitem">👋 Replay intro<small>See the welcome screen and the parts of the game again.</small></button>
       </div>
@@ -98,11 +99,11 @@
   <script src="js/ai.js"></script>
   <script src="js/arena.js"></script>
   <script src="js/workshop.js"></script>
+  <script src="js/doctor.js"></script>
   <script src="js/voice.js"></script>
   <script src="js/fx.js"></script>
   <script src="js/app.js"></script>
   <script src="js/ask.js"></script>
-  <script src="js/checker.js"></script>
   <script src="js/guide.js"></script>
   <!-- Vercel Web Analytics: page views per level, no cookies, no personal data -->
   <script defer src="/_vercel/insights/script.js"></script>

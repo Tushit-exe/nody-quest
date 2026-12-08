@@ -112,12 +112,13 @@
     const core = LEVELS.filter(isCore);
     const cleared = core.filter((l) => state.solved.includes(l.id)).length;
     const r = NQ.rank(cleared, core.length, totalStars() * 50);
-    el.replaceChildren(h('span', { class: 'rank-name' }, `⚡ ${r.name}`), h('span', { class: 'rank-xp' }, `${r.xp} XP`),
-      h('span', { class: 'rank-bar' }, h('i', { style: `width:${r.pct}%` })));
+    el.title = `${r.name}: ${r.xp} XP. Clear levels and win Arena stars to rank up.`;
+    el.replaceChildren(h('span', { class: 'rank-name' }, `⚡ ${r.name}`), h('span', { class: 'rank-bar' }, h('i', { style: `width:${r.pct}%` })));
   }
 
-  const GROUPS = { lesson: 'Academy', practice: 'Practice', master: 'Master', pro: 'n8n Pro', skills: 'More Skills', ai: 'AI Agents', arena: 'Arena', workshop: 'Workshop', doctor: 'Doctor' };
-  const TRACK_ICON = { lesson: '📘', practice: '🧩', master: '👑', pro: '🌐', skills: '🔧', ai: '🤖', arena: '🎲', workshop: '🛠', doctor: '🩺' };
+  /* ---------- level navigator: ‹ [📘 Academy · 3 Welcome… ▾] › ---------- */
+  const GROUPS = { lesson: 'Academy', practice: 'Practice', master: 'Master', pro: 'n8n Pro', skills: 'More Skills', ai: 'AI Agents', arena: 'Arena', workshop: 'Workshop' };
+  const TRACK_ICON = { lesson: '📘', practice: '🧩', master: '👑', pro: '🌐', skills: '🔧', ai: '🤖', arena: '🎲', workshop: '🛠' };
   const TRACK_INFO = {
     lesson: 'Nody walks you through every node, step by step.',
     practice: 'Puzzles on your own, with a hint if you need one.',
@@ -127,7 +128,6 @@
     ai: 'The AI Agent node, prompts and stopping hallucinations.',
     arena: 'A daily challenge and random ones, with a timer and stars.',
     workshop: 'Real n8n workflows you can download and sell.',
-    doctor: 'Paste a workflow from real n8n and get it checked.',
   };
   // pill tooltips: what opens this level; track list: what opens the track
   const lockHint = (t) => (EXTRA_TIERS.includes(t) ? 'finish the Academy, then the earlier levels in this group'
@@ -137,53 +137,65 @@
     skills: 'Finish the Academy to unlock.', ai: 'Finish the Academy to unlock.', arena: 'Finish the Master Level to unlock.',
     workshop: 'Finish the Master Level or an n8n Pro build lesson to unlock.' };
   const TRACKS = [...new Set(LEVELS.map(tierOf))];
-  function levelLabel(L, t, n) {
+  const trackLevels = (t) => LEVELS.map((L, i) => i).filter((i) => tierOf(LEVELS[i]) === t);
+  function levelLabel(i) {
+    const L = LEVELS[i], t = tierOf(L);
+    const n = trackLevels(t).indexOf(i) + 1;
     if (t === 'lesson') return String(n - 1);
-    if (t === 'arena') return L.daily ? '📅 Daily' : '🎲 Random';
+    if (t === 'arena') return L.daily ? '📅' : '🎲';
     const prefix = { practice: 'P', master: 'M', pro: 'N', ai: 'A', skills: 'S' }[t];
     return prefix ? prefix + n : L.icon;
   }
-  function trackPicker() {
+  const levelStars = (L) => (L.tier === 'arena' ? loadStars()[L.daily ? L.id + ':' + NQ.dailySeed() : L.id] || 0 : 0);
+  const stepTo = (dir) => { for (let i = state.index + dir; i >= 0 && i < LEVELS.length; i += dir) if (isUnlocked(i)) return i; return -1; };
+
+  function navigator() {
     const view = state.viewTrack;
-    const stats = (t) => {
-      const idx = LEVELS.map((L, i) => i).filter((i) => tierOf(LEVELS[i]) === t);
-      return { idx, done: idx.filter((i) => state.solved.includes(LEVELS[i].id)).length, open: idx.some(isUnlocked) };
-    };
-    const cur = stats(view);
-    const rows = TRACKS.map((t) => {
+    const stats = (t) => { const idx = trackLevels(t); return { idx, done: idx.filter((i) => state.solved.includes(LEVELS[i].id)).length, open: idx.some(isUnlocked) }; };
+    const tracks = TRACKS.map((t) => {
       const s = stats(t);
-      const count = t === 'arena' || t === 'doctor' ? '' : `${s.done}/${s.idx.length}`;
       return h('button', {
-        type: 'button', role: 'menuitem', class: 'menu-item track-row' + (t === view ? ' current' : '') + (s.open ? '' : ' locked'),
-        onclick: () => { state.viewTrack = t; renderLevelBar(); },
-      }, `${TRACK_ICON[t] || '•'} ${GROUPS[t] || t}`, count || !s.open ? h('span', { class: 'state' }, s.open ? count : '🔒') : null,
-      h('small', {}, (TRACK_INFO[t] || '') + (s.open ? '' : ' 🔒 ' + (TRACK_LOCK[t] || 'Locked for now.'))));
+        type: 'button', class: 'menu-item nav-track' + (t === view ? ' current' : '') + (s.open ? '' : ' locked'),
+        onclick: (e) => { e.stopPropagation(); state.viewTrack = t; state.navOpen = true; renderLevelBar(); },
+      }, `${TRACK_ICON[t]} ${GROUPS[t]}`, h('span', { class: 'state' }, s.open ? (t === 'arena' ? '' : `${s.done}/${s.idx.length}`) : '🔒'));
     });
-    const sumCount = view === 'arena' || view === 'doctor' ? '' : ` · ${cur.done}/${cur.idx.length}`;
-    const d = h('details', { class: 'menu track-menu' },
-      h('summary', { class: 'track-btn', title: 'Switch track: Academy, Practice, Master and more' }, `${TRACK_ICON[view] || ''} ${GROUPS[view] || view}${sumCount}`),
-      h('div', { class: 'menu-panel', role: 'menu' }, h('div', { class: 'menu-title' }, 'Tracks'), rows));
-    return d;
+    const vs = stats(view);
+    const levels = vs.idx.map((i) => {
+      const L = LEVELS[i];
+      const open = isUnlocked(i), done = state.solved.includes(L.id), stars = levelStars(L);
+      return h('button', {
+        type: 'button', class: 'menu-item nav-level' + (i === state.index ? ' current' : '') + (done ? ' done' : ''),
+        disabled: open ? false : 'disabled', title: open ? '' : `Locked: ${lockHint(tierOf(L))}`,
+        onclick: () => { state.navOpen = false; loadLevel(i); },
+      }, h('span', { class: 'nav-num' }, levelLabel(i)), h('span', { class: 'nav-title' }, L.title),
+      h('span', { class: 'state' }, !open ? '🔒' : stars ? '★'.repeat(stars) : done ? '✓' : ''));
+    });
+    const L = level();
+    const t = tierOf(L);
+    const prev = stepTo(-1), next = stepTo(1);
+    const d = h('details', { class: 'menu nav-menu' },
+      h('summary', { class: 'nav-btn', title: 'All tracks and levels' },
+        h('span', { class: 'nav-track-name' }, `${TRACK_ICON[t]} ${GROUPS[t]}`),
+        h('span', { class: 'nav-sep' }, '·'),
+        h('span', { class: 'nav-cur' }, `${levelLabel(state.index)} ${L.title}`)),
+      h('div', { class: 'menu-panel nav-panel' },
+        h('div', { class: 'nav-col' }, h('div', { class: 'menu-title' }, 'Tracks'), tracks),
+        h('div', { class: 'nav-col' }, h('div', { class: 'menu-title' }, GROUPS[view]),
+          h('p', { class: 'nav-info' }, TRACK_INFO[view] + (vs.open ? '' : ' 🔒 ' + TRACK_LOCK[view])), levels)));
+    if (state.navOpen) d.open = true;
+    return [
+      h('button', { type: 'button', class: 'ghost nav-step', title: prev < 0 ? 'This is the first level' : `Previous: ${LEVELS[prev].title}`, 'aria-label': 'Previous level',
+        disabled: prev < 0 ? 'disabled' : false, onclick: () => loadLevel(prev) }, '‹'),
+      d,
+      h('button', { type: 'button', class: 'ghost nav-step', title: next < 0 ? 'Finish this level to unlock the next one' : `Next: ${LEVELS[next].title}`, 'aria-label': 'Next level',
+        disabled: next < 0 ? 'disabled' : false, onclick: () => loadLevel(next) }, '›'),
+    ];
   }
   function renderLevelBar() {
     paintRank();
     if (!state.viewTrack) state.viewTrack = tierOf(level());
-    const kids = [trackPicker()];
-    const count = {};
-    LEVELS.forEach((L, i) => {
-      const t = tierOf(L);
-      count[t] = (count[t] || 0) + 1;
-      if (t !== state.viewTrack) return;
-      const stars = t === 'arena' ? loadStars()[L.daily ? L.id + ':' + NQ.dailySeed() : L.id] : 0;
-      kids.push(h('button', {
-        type: 'button',
-        title: L.title + (isUnlocked(i) ? '' : ` (${lockHint(t)})`),
-        class: 'pill' + (i === state.index ? ' current' : '') + (state.solved.includes(L.id) ? ' done' : '') + (t === 'master' ? ' master' : '') + (t === 'arena' ? ' arena' : '') + (EXTRA_TIERS.includes(t) ? ' pro ' + t : ''),
-        disabled: isUnlocked(i) ? false : 'disabled',
-        onclick: () => loadLevel(i),
-      }, levelLabel(L, t, count[t]), stars ? ' ' + '★'.repeat(stars) : ''));
-    });
-    document.getElementById('levels').replaceChildren(...kids);
+    document.getElementById('levels').replaceChildren(...navigator());
+    state.navOpen = false;
     paintCert();
   }
 
@@ -373,7 +385,7 @@
       h('div', { class: 'dl-row' }, dl, cp),
       h('div', { class: 'dl-row' },
         h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide() }, '📸 How to import it into n8n (picture guide)'),
-        h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide('check', L.id) }, '✅ Check my n8n version'),
+        h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide('check', L.id) }, '🩺 Check it with the Doctor'),
         h('button', { type: 'button', class: 'ghost', onclick: () => NQ.askMaster && NQ.askMaster(`I downloaded the ${L.title} workflow. Walk me through setting it up in n8n.`) }, '❓ Ask Master about this build')),
       h('h3', {}, 'Real setup checklist'),
       h('p', { class: 'muted' }, 'Tick each box as you do it. Finishing the list counts as clearing this build.'),
@@ -507,7 +519,7 @@
       kids.push(h('div', { class: 'real-next' }, h('strong', {}, 'Make it real: '), 'download the n8n version and import it.',
         h('div', { class: 'dl-row' }, workshopButtons(L.workshops),
           h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide() }, '📸 Picture guide'),
-          h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide('check', L.workshops[0]) }, '✅ Check my n8n version'))));
+          h('button', { type: 'button', class: 'ghost', onclick: () => NQ.openN8nGuide && NQ.openN8nGuide('check', L.workshops[0]) }, '🩺 Check it with the Doctor'))));
     }
     if (L.quiz && !solved) {
       kids.push(quizBlock(L));
@@ -1236,8 +1248,12 @@
   };
 
   /* ---------- boot ---------- */
+  // open a level by id (the Workflow Doctor links its findings to lessons)
+  NQ.openLevel = (id) => { const i = LEVELS.findIndex((l) => l.id === id); if (i >= 0) loadLevel(i); };
+
   function loadLevel(i) {
     state.index = i;
+    state.viewTrack = null;
     state.result = null;
     state.explain = null;
     state.warn = null;
@@ -1284,7 +1300,6 @@
     }
   }
 
-    state.viewTrack = null;
   function setupGlossary() {
     const dlg = document.getElementById('glossary');
     const list = document.getElementById('glossaryList');
@@ -1316,6 +1331,49 @@
   });
 
   setupGlossary();
+  setupMenus();
+
+  /* ---------- Help and Settings menus in the top bar ---------- */
+  function setupMenus() {
+    const all = () => document.querySelectorAll('.top details.menu');
+    const closeAll = (except) => all().forEach((d) => { if (d !== except) d.open = false; });
+    // one menu open at a time (the track picker is rebuilt on render, so listen on the header)
+    const sync = () => topBarEl.classList.toggle('menu-open', [...all()].some((d) => d.open));
+    topBarEl.addEventListener('toggle', (e) => {
+      if (e.target.matches && e.target.matches('details.menu') && e.target.open) { closeAll(e.target); dismissHint(); }
+      sync();
+    }, true);
+    // close the other menus straight away (toggle events arrive a moment later)
+    document.addEventListener('click', (e) => closeAll(e.target.closest('details.menu')));
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const open = [...all()].find((d) => d.open);
+      if (open) { open.open = false; open.querySelector('summary').focus(); e.stopImmediatePropagation(); } // don't also leave full view
+    });
+    // actions close their menu; on/off switches stay open so you can see the new state
+    topBarEl.addEventListener('click', (e) => {
+      const item = e.target.closest('.menu-item');
+      if (item && !item.classList.contains('toggle')) { const d = item.closest('details'); if (d) d.open = false; }
+    });
+  }
+
+  /* ---------- a one-time pointer to the menus for new players ---------- */
+  const HINT_KEY = 'nq-menu-hint';
+  let hintEl = null;
+  function dismissHint() {
+    if (hintEl) { hintEl.remove(); hintEl = null; }
+    try { localStorage.setItem(HINT_KEY, '1'); } catch (e) { /* no storage */ }
+  }
+  function menuHint() {
+    let seen = false;
+    try { seen = localStorage.getItem(HINT_KEY) === '1'; } catch (e) { /* no storage */ }
+    if (seen || hintEl) return;
+    hintEl = h('div', { class: 'menu-hint', role: 'note' },
+      h('p', {}, h('strong', {}, 'New here? '), 'The ', h('strong', {}, 'level button'), ' at the top opens every track and level. ‹ › step back and forward.'),
+      h('p', {}, '❓ Help has the Workflow Doctor, the n8n guide and the glossary. ⚙ Settings has sound, Nody\'s voice and expression style.'),
+      h('div', { class: 'guide-actions' }, h('button', { type: 'button', class: 'run', onclick: dismissHint }, 'Got it')));
+    document.body.append(hintEl);
+  }
 
   /* ---------- voice toggle and full view ---------- */
   const sfxBtn = document.getElementById('sfxBtn');
@@ -1364,49 +1422,6 @@
   setupCert();
   (function intro() {
     const el = document.getElementById('intro');
-  setupMenus();
-
-  /* ---------- Help and Settings menus in the top bar ---------- */
-  function setupMenus() {
-    const all = () => document.querySelectorAll('.top details.menu');
-    const closeAll = (except) => all().forEach((d) => { if (d !== except) d.open = false; });
-    // one menu open at a time (the track picker is rebuilt on render, so listen on the header)
-    const sync = () => topBarEl.classList.toggle('menu-open', [...all()].some((d) => d.open));
-    topBarEl.addEventListener('toggle', (e) => {
-      if (e.target.matches && e.target.matches('details.menu') && e.target.open) { closeAll(e.target); dismissHint(); }
-      sync();
-    }, true);
-    // close the other menus straight away (toggle events arrive a moment later)
-    document.addEventListener('click', (e) => closeAll(e.target.closest('details.menu')));
-    document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      const open = [...all()].find((d) => d.open);
-      if (open) { open.open = false; open.querySelector('summary').focus(); e.stopImmediatePropagation(); } // don't also leave full view
-    });
-    // actions close their menu; on/off switches stay open so you can see the new state
-    topBarEl.addEventListener('click', (e) => {
-      const item = e.target.closest('.menu-item');
-      if (item && !item.classList.contains('toggle')) { const d = item.closest('details'); if (d) d.open = false; }
-    });
-  }
-
-  /* ---------- a one-time pointer to the menus for new players ---------- */
-  const HINT_KEY = 'nq-menu-hint';
-  let hintEl = null;
-  function dismissHint() {
-    if (hintEl) { hintEl.remove(); hintEl = null; }
-    try { localStorage.setItem(HINT_KEY, '1'); } catch (e) { /* no storage */ }
-  }
-  function menuHint() {
-    let seen = false;
-    try { seen = localStorage.getItem(HINT_KEY) === '1'; } catch (e) { /* no storage */ }
-    if (seen || hintEl) return;
-    hintEl = h('div', { class: 'menu-hint', role: 'note' },
-      h('p', {}, h('strong', {}, 'New here? '), '❓ Help has the n8n guide and the glossary. ⚙ Settings has sound, Nody\'s voice and expression style.'),
-      h('p', {}, 'The ', h('strong', {}, 'track button'), ' at the start of the level row switches between Academy, Practice and more.'),
-      h('div', { class: 'guide-actions' }, h('button', { type: 'button', class: 'run', onclick: dismissHint }, 'Got it')));
-    document.body.append(hintEl);
-  }
     const logo = el.querySelector('.big-logo');
     if (logo) logo.replaceWith(NQ.nody('huge'));
     let seen = false;
@@ -1414,6 +1429,12 @@
     const go = () => { el.hidden = true; try { sessionStorage.setItem('nq-intro', '1'); } catch (e) { /* no storage */ } NQ.sfx('pop'); menuHint(); };
     document.getElementById('introGo').addEventListener('click', go);
     document.addEventListener('keydown', (e) => { if (!el.hidden && e.key === 'Enter') go(); });
+    document.getElementById('replayIntro').addEventListener('click', () => {
+      document.getElementById('introGo').textContent = state.solved.length ? 'Continue' : 'Start';
+      el.hidden = false;
+    });
+    if (seen) { menuHint(); return; }
+    el.hidden = false;
     const hasProgress = state.solved.length > 0;
     if (hasProgress) document.getElementById('introGo').textContent = 'Continue';
   })();
@@ -1439,9 +1460,3 @@
   }
   loadLevel(start);
 })();
-    document.getElementById('replayIntro').addEventListener('click', () => {
-      document.getElementById('introGo').textContent = state.solved.length ? 'Continue' : 'Start';
-      el.hidden = false;
-    });
-    if (seen) { menuHint(); return; }
-    el.hidden = false;
