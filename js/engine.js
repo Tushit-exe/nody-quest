@@ -299,14 +299,19 @@
   const count = (n) => (n === 1 ? '1 entry' : `${n} entries`);
   const quote = (t) => `"${t}"` + (/[.!?]$/.test(t) ? '' : '.');
 
-  NQ.explain = function explain(workflow, result, level) {
-    const lines = [];
+  // Each step says which part of the canvas it is about (`on`: a node id, 'edges' or 'end'),
+  // so Nody can hover beside that part while explaining it.
+  NQ.explainSteps = function explainSteps(workflow, result, level) {
+    const steps = [];
+    let at = null;
+    const lines = { push: (text) => steps.push({ text, on: at }), get length() { return steps.length; } };
     const nodes = new Map(workflow.nodes.map((n) => [n.id, n]));
     const hasEdge = workflow.edges.length > 0;
     // nodeIO is filled in the order the nodes ran, so this reads like a story
     for (const [id, io] of Object.entries(result.nodeIO || {})) {
       const n = nodes.get(id);
       if (!n) continue;
+      at = id;
       const p = n.params || {};
       const ins = io.in || [];
       switch (n.type) {
@@ -315,7 +320,7 @@
           lines.push(`It all started when ${count(ins.length)} came in from "${level.trigger.label}" (the Trigger). ` +
             `That's the doorbell that wakes the whole thing up. Each entry (an item) is a little bundle of facts (fields)` +
             (facts.length ? `, here ${facts.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : '.'));
-          if (hasEdge) lines.push('The lines you drew (connections) are the roads. Every entry travels along them from box to box (node to node).');
+          if (hasEdge) steps.push({ on: 'edges', text: 'The lines you drew (connections) are the roads. Every entry travels along them from box to box (node to node).' });
           break;
         case 'if': {
           const t = io.out.true || [], f = io.out.false || [];
@@ -388,9 +393,13 @@
           break;
       }
     }
+    at = 'end';
     if (lines.length) lines.push("And nobody had to lift a finger. A chain of boxes that does a job on its own every time the doorbell rings is exactly what an automation is (a workflow).");
-    return lines;
+    return steps;
   };
+
+  NQ.explain = (workflow, result, level) => NQ.explainSteps(workflow, result, level).map((s) => s.text);
+
 
   if (typeof module !== 'undefined' && module.exports) module.exports = NQ;
 })();

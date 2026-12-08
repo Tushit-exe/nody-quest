@@ -534,6 +534,7 @@
   }
 
   function answerQuiz(L, idx) {
+    state.quizIntro = false;
     const q = L.quiz[state.quiz.i];
     state.quiz.feedback = idx === q.answer
       ? { ok: true, text: 'Correct! ' + q.explain }
@@ -618,6 +619,8 @@
     if (!el || el.hidden) return;
     if (!guide.target || !guide.target.isConnected) guide.target = document.querySelector(guide.selector);
     const t = guide.target;
+    // a redraw replaces nodes and lines, so keep the glow on whatever Nody is explaining
+    if (t && state.explain && !t.classList.contains('spot') && t.closest('#canvas')) t.classList.add('spot');
     const r = t && t.getBoundingClientRect();
     const vw = window.innerWidth, vh = window.innerHeight, M = 8, GAP = 14;
     const visible = r && r.width > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
@@ -642,14 +645,48 @@
   }
 
   // after a successful run Nody tells the story of what just happened
+  // a short tour: one line at a time, with Nody hovering beside the node that line is about
+  function explainTarget(ex) {
+    const s = ex.steps[ex.i];
+    const nodeSel = (id) => `#canvas .node[data-id="${id}"]`;
+    if (s.on === 'edges') return document.querySelector('#canvas path.edge') ? '#canvas path.edge' : nodeSel('trigger');
+    if (s.on === 'end') {
+      const last = [...ex.steps].reverse().find((x) => x.on && x.on !== 'edges' && x.on !== 'end');
+      return last ? nodeSel(last.on) : '#canvas';
+    }
+    return s.on ? nodeSel(s.on) : '#canvas';
+  }
   function explainBubble() {
     const ex = state.explain;
+    const L = level();
+    const n = ex.steps.length, last = ex.i === n - 1;
+    const quizNext = L.kind === 'lesson' && L.quiz && !state.solved.includes(L.id);
+    const go = (d) => { ex.i += d; refreshCoach(); };
+    const finish = () => { state.explain = null; state.quizIntro = !!quizNext; refreshCoach(); };
     return [
-      h('span', { class: 'stepno' }, "Here's what just happened"),
-      h('ol', { class: 'explain' }, ex.lines.map((line) => h('li', {},
-        withTech(line)))),
+      h('span', { class: 'stepno' }, `What just happened · ${ex.i + 1} of ${n}`),
+      h('p', {}, withTech(ex.steps[ex.i].text)),
       h('div', { class: 'guide-actions' },
-        h('button', { type: 'button', class: 'run', onclick: () => { state.explain = null; refreshCoach(); } }, 'Got it →')),
+        ex.i > 0 ? h('button', { type: 'button', class: 'ghost', onclick: () => go(-1) }, '← Back') : null,
+        last
+          ? h('button', { type: 'button', class: 'run', onclick: finish }, quizNext ? 'Got it, on to the questions →' : 'Got it →')
+          : h('button', { type: 'button', class: 'run', onclick: () => go(1) }, 'Next →')),
+    ];
+  }
+  // glow the node Nody is talking about, so it is obvious what is what
+  function spotlight(selector) {
+    document.querySelectorAll('#canvas .spot').forEach((e) => e.classList.remove('spot'));
+    const t = selector && document.querySelector(selector);
+    if (!t) return;
+    t.classList.add('spot');
+    const r = t.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) t.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  function quizIntroBubble(L) {
+    const n = L.quiz.length;
+    return [
+      h('span', { class: 'stepno' }, 'Quick check'),
+      h('p', {}, `Now let's see if it stuck! Answer ${n === 1 ? 'this question' : `these ${n} quick questions`} here on the left to finish the lesson. Pick the answer you think is right.`),
     ];
   }
 
@@ -711,9 +748,12 @@
       const t = state.warn.type;
       showGuide(document.querySelector(`.node-${t}`) ? `.node-${t}` : `#palette button[data-type="${t}"]`, state.warn.key, warnBubble);
     } else if (state.explain && cur < 0) {
-      guideEl().classList.add('wide');
-      showGuide('#canvas', state.explain.key, explainBubble);
+      guideEl().classList.remove('wide');
+      const sel = explainTarget(state.explain);
+      showGuide(sel, state.explain.key + ':' + state.explain.i, explainBubble);
+      spotlight(sel);
     } else if (guide.el) guide.el.classList.remove('wide');
+    if (!state.explain) spotlight(null);
     if (!box || !L.steps) { if (!state.explain && !warned) hideGuide(); return; }
     const stepChanged = !!state.lastCur && state.lastCur.id === L.id && state.lastCur.i !== cur;
     if (state.lastCur && state.lastCur.id === L.id && cur > state.lastCur.i) { NQ.sfx('step'); }
@@ -749,7 +789,8 @@
       }
       return;
     }
-    if (!state.explain && !warned) hideGuide();
+    const quizIntro = state.quizIntro && L.quiz && !state.solved.includes(L.id);
+    if (!state.explain && !warned && !(quizIntro && !narrow())) hideGuide();
     box.classList.remove('slim');
     const kids = [h('div', { class: 'coach-head' }, NQ.nody('small', 'coach'), h('span', {}, 'Nody says')), dots];
     if (NQ.lessonComplete(L, ctx)) {
@@ -759,6 +800,17 @@
         'All the steps are done, but the result is not quite right yet. Read the note under the canvas, fix the workflow and run it again.')));
     }
     box.replaceChildren(...kids);
+    if (quizIntro && !state.explain && !warned) {
+      const q = box.querySelector('.quiz');
+      if (narrow()) {
+        // phones: Nody says it inside the panel, right above the question
+        if (q) q.before(h('p', { class: 'bubble' }, quizIntroBubble(L)[1].textContent));
+      } else showGuide('#coach .quiz', 'quiz-intro:' + L.id, () => quizIntroBubble(L));
+      if (q && state.quizIntro !== 'shown') {
+        state.quizIntro = 'shown';
+        requestAnimationFrame(() => q.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+      }
+    }
   }
 
   /* ---------- palette and workflow editing ---------- */
@@ -1190,7 +1242,8 @@
     const res = NQ.run(state.wf, L.trigger.items);
     state.result = res;
     state.verdict = NQ.check(L, res);
-    state.explain = state.verdict.ok ? { key: 'explain:' + Date.now(), lines: NQ.explain(state.wf, res, L) } : null;
+    state.explain = state.verdict.ok ? { key: 'explain:' + Date.now(), steps: NQ.explainSteps(state.wf, res, L), i: 0 } : null;
+    if (state.explain && !state.explain.steps.length) state.explain = null;
     state.inspected = new Set();
     for (const c of res.http) state.events.add('http:' + c.status);
     if (res.ai.some((a) => a.madeUp)) state.events.add('ai:madeup');
@@ -1302,7 +1355,7 @@
     state.selectedId = null;
     state.inspected = new Set();
     state.acked = new Set();
-    state.quiz = { i: 0, feedback: null };
+    state.quiz = { i: 0, feedback: null }; state.quizIntro = false;
     state.hintUsed = false; state.arenaResult = null; state.predict = null;
     stopArena();
     const L = level();

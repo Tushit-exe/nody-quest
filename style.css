@@ -517,3 +517,7 @@ body.dragging .guide, body.dragging .guide-bubble { pointer-events: none; }
 /* the first-visit hint and Nody's bubble never show at once */
 body.menu-hint-open .guide { visibility: hidden; }
 @media (max-width: 700px) { .menu-hint { position: static; margin: 8px 10px 0; width: auto; } .menu-hint::before { display: none; } }
+
+/* the node (or line) Nody is explaining right now glows, so beginners can see what is what */
+.node.spot { box-shadow: 0 0 0 3px var(--accent), 0 0 24px rgba(255,109,90,.55); z-index: 3; }
+path.edge.spot { stroke-width: 5; filter: drop-shadow(0 0 6px rgba(255,109,90,.8)); }
