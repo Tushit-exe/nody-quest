@@ -430,28 +430,77 @@
     const b = document.getElementById('certBtn');
     if (b) b.hidden = !certReady();
   }
+  const CERT_SKILLS = ['Triggers', 'Actions', 'Data mapping', 'IF logic', 'Edit Fields', 'Expressions'];
+  // a short, stable ID from the name and the day (FNV-1a), so the same person gets the same code
+  function certId(name, day) {
+    let x = 0x811c9dc5;
+    for (const c of `${name}|${day}`) { x ^= c.charCodeAt(0); x = Math.imul(x, 0x01000193) >>> 0; }
+    const hex = x.toString(16).toUpperCase().padStart(8, '0');
+    return `NQ-${hex.slice(0, 4)}-${hex.slice(4)}`;
+  }
+  // letter-spaced small caps, centred on x
+  function spaced(g, text, x, y, spacing) {
+    const chars = [...text];
+    const w = chars.reduce((a, c) => a + g.measureText(c).width, 0) + spacing * (chars.length - 1);
+    let cx = x - w / 2;
+    g.textAlign = 'left';
+    for (const c of chars) { g.fillText(c, cx, y); cx += g.measureText(c).width + spacing; }
+    g.textAlign = 'center';
+  }
+  function hexagon(g, cx, cy, r) {
+    g.beginPath();
+    for (let i = 0; i < 6; i++) { const t = Math.PI / 6 + i * Math.PI / 3; g[i ? 'lineTo' : 'moveTo'](cx + r * Math.cos(t), cy + r * Math.sin(t)); }
+    g.closePath();
+  }
   function drawCert(name) {
     const cv = document.getElementById('certCanvas');
     const g = cv.getContext('2d');
     const W = cv.width, Hh = cv.height;
-    const bg = g.createLinearGradient(0, 0, W, Hh);
-    bg.addColorStop(0, '#1a1d26'); bg.addColorStop(1, '#2a1d2e');
+    const INK = '#1d2433', MUTED = '#6b7080', ACCENT = '#c2493a', RULE = '#b9ad94';
+    const SERIF = 'Georgia, "Times New Roman", serif', SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+    // paper
+    const bg = g.createRadialGradient(W / 2, Hh / 2, 100, W / 2, Hh / 2, W * 0.7);
+    bg.addColorStop(0, '#fdfbf6'); bg.addColorStop(1, '#f3eee2');
     g.fillStyle = bg; g.fillRect(0, 0, W, Hh);
-    g.strokeStyle = '#ff6d5a'; g.lineWidth = 6; g.strokeRect(30, 30, W - 60, Hh - 60);
-    g.strokeStyle = '#ffd27a'; g.lineWidth = 2; g.strokeRect(46, 46, W - 92, Hh - 92);
+    // frame: a heavy rule and a hairline inside it
+    g.strokeStyle = INK; g.lineWidth = 2.5; g.strokeRect(36, 36, W - 72, Hh - 72);
+    g.strokeStyle = RULE; g.lineWidth = 1; g.strokeRect(48, 48, W - 96, Hh - 96);
     g.textAlign = 'center';
-    g.fillStyle = '#ff6d5a'; g.font = '700 34px system-ui, sans-serif'; g.fillText('⬡  NODE QUEST', W / 2, 130);
-    g.fillStyle = '#e8ebf2'; g.font = '700 64px Georgia, serif'; g.fillText('Certificate of Completion', W / 2, 240);
-    g.fillStyle = '#8b93a7'; g.font = '26px system-ui, sans-serif'; g.fillText('This certifies that', W / 2, 320);
-    g.fillStyle = '#ffd27a'; g.font = 'italic 700 78px Georgia, serif'; g.fillText(name || 'Your Name', W / 2, 420);
-    g.fillStyle = '#e8ebf2'; g.font = '28px system-ui, sans-serif';
-    g.fillText('cleared every Academy lesson, Practice level and Master boss', W / 2, 500);
-    g.fillText('and can build n8n-style automation workflows.', W / 2, 540);
-    const r = NQ.rank(LEVELS.filter(isCore).length, LEVELS.filter(isCore).length, totalStars() * 50);
-    g.fillStyle = '#3ddc97'; g.font = '700 30px system-ui, sans-serif';
-    g.fillText(`Rank: ${r.name}   ·   ${r.xp} XP   ·   ${totalStars()} Arena stars`, W / 2, 620);
-    g.fillStyle = '#8b93a7'; g.font = '22px system-ui, sans-serif';
-    g.fillText(new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), W / 2, 690);
+    // header
+    g.fillStyle = ACCENT; g.font = `600 17px ${SANS}`; spaced(g, 'NODE QUEST', W / 2, 118, 7);
+    g.fillStyle = INK; g.font = `400 54px ${SERIF}`; g.fillText('Certificate of Completion', W / 2, 190);
+    g.fillStyle = RULE; g.fillRect(W / 2 - 60, 214, 120, 1.5);
+    g.fillStyle = MUTED; g.font = `italic 22px ${SERIF}`; g.fillText('This is to certify that', W / 2, 266);
+    // name, shrunk to fit
+    const who = name || 'Your Name';
+    let size = 64;
+    do { g.font = `italic 400 ${size}px ${SERIF}`; size -= 2; } while (g.measureText(who).width > W - 260 && size > 30);
+    g.fillStyle = INK; g.fillText(who, W / 2, 350);
+    g.fillStyle = RULE; g.fillRect(W / 2 - 280, 374, 560, 1);
+    g.fillStyle = INK; g.font = `20px ${SANS}`;
+    g.fillText('has completed every Academy lesson, Practice level and Master challenge in Node Quest,', W / 2, 424);
+    g.fillText('demonstrating the ability to design and build n8n-style automation workflows.', W / 2, 454);
+    g.fillStyle = MUTED; g.font = `500 14px ${SANS}`; spaced(g, CERT_SKILLS.join('  ·  ').toUpperCase(), W / 2, 500, 2);
+    // footer: date (left), seal (centre), ID (right), each over a caption
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    const core = LEVELS.filter(isCore).length;
+    const r = NQ.rank(core, core, totalStars() * 50);
+    const col = (x, value, caption, font) => {
+      g.fillStyle = INK; g.font = font; g.fillText(value, x, 618);
+      g.fillStyle = RULE; g.fillRect(x - 130, 634, 260, 1);
+      g.fillStyle = MUTED; g.font = `500 12px ${SANS}`; spaced(g, caption, x, 656, 2.5);
+    };
+    col(250, now.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }), 'DATE', `20px ${SERIF}`);
+    col(W - 250, certId(who, day), 'CERTIFICATE ID', `18px ui-monospace, Menlo, monospace`);
+    // seal, with the player's rank under it
+    const sx = W / 2, sy = 590;
+    g.strokeStyle = ACCENT; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, 44, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 1; g.beginPath(); g.arc(sx, sy, 38, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 2.5; hexagon(g, sx, sy, 17); g.stroke();
+    g.fillStyle = ACCENT; g.font = `600 12px ${SANS}`; spaced(g, r.name.toUpperCase(), sx, 656, 2.5);
+    g.fillStyle = MUTED; g.font = `13px ${SANS}`;
+    g.fillText('Node Quest is an unofficial fan project, not affiliated with n8n.', W / 2, Hh - 66);
   }
   function setupCert() {
     const dlg = document.getElementById('certDialog');
