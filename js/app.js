@@ -1362,6 +1362,7 @@
   let hintEl = null;
   function dismissHint() {
     if (hintEl) { hintEl.remove(); hintEl = null; }
+    document.body.classList.remove('menu-hint-open'); // Nody's bubble comes back
     try { localStorage.setItem(HINT_KEY, '1'); } catch (e) { /* no storage */ }
   }
   function menuHint() {
@@ -1372,7 +1373,8 @@
       h('p', {}, h('strong', {}, 'New here? '), 'The ', h('strong', {}, 'level button'), ' at the top opens every track and level. ‹ › step back and forward.'),
       h('p', {}, '❓ Help has the Workflow Doctor, the n8n guide and the glossary. ⚙ Settings has sound, Nody\'s voice and expression style.'),
       h('div', { class: 'guide-actions' }, h('button', { type: 'button', class: 'run', onclick: dismissHint }, 'Got it')));
-    document.body.append(hintEl);
+    topBarEl.after(hintEl); // right under the header, so on phones it sits in the page instead of over it
+    document.body.classList.add('menu-hint-open'); // one card at a time: Nody waits until the hint is dismissed
   }
 
   /* ---------- voice toggle and full view ---------- */

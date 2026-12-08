@@ -522,3 +522,6 @@ body.dragging .guide, body.dragging .guide-bubble { pointer-events: none; }
 .doctor-fixed { background: rgba(61,220,151,.07); border: 1px solid #24533f; border-radius: 10px; padding: 4px 14px 8px; margin-bottom: 10px; }
 .doctor h3 { margin: 14px 0 4px; font-size: 15px; }
 .ghost.small { padding: 3px 9px; font-size: 12px; margin-top: 4px; }
+/* the first-visit hint and Nody's bubble never show at once */
+body.menu-hint-open .guide { visibility: hidden; }
+@media (max-width: 700px) { .menu-hint { position: static; margin: 8px 10px 0; width: auto; } .menu-hint::before { display: none; } }
